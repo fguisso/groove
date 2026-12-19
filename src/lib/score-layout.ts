@@ -1,14 +1,20 @@
-export function scoreLayout(width: number, measures: number, division: number, singleRow = false) {
+export function scoreLayout(
+  width: number,
+  measures: number,
+  steps: number,
+  singleRow = false,
+  beats = 4,
+) {
   const padding = 20
   const rowHeight = 120
-  const minMeasureWidth = Math.max(240, division * 16)
+  const minMeasureWidth = Math.max(60 * beats, steps * 16)
   const available = Math.max(minMeasureWidth, width - padding * 2)
   const perRow = singleRow
     ? measures
     : Math.min(measures, Math.max(1, Math.floor(available / minMeasureWidth)))
   // A following viewport spans roughly six beats, with context on both sides.
   const measureWidth = singleRow
-    ? Math.max(minMeasureWidth, available / 1.5)
+    ? Math.max(minMeasureWidth, (available * beats) / 6)
     : Math.max(minMeasureWidth, available / perRow)
 
   return {

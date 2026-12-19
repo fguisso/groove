@@ -5,6 +5,7 @@ import { useGrooveStore } from '@/stores/groove'
 import { useMidiStore } from '@/stores/midi'
 import { renderScore, type MeasureBounds, type StepMarker } from '@/lib/vex-builder'
 import type { VoiceId } from '@/lib/voices'
+import { stepsPerMeasure } from '@/lib/model'
 import { repeatFor } from '@/lib/playback-order'
 import { followOffset } from '@/lib/score-layout'
 import { useScoreViewStore } from '@/stores/scoreView'
@@ -33,7 +34,9 @@ const { followPlayhead } = storeToRefs(useScoreViewStore())
 const following = computed(() => props.isPlaying && followPlayhead.value)
 const viewportWidth = ref(0)
 const scoreWidth = ref(0)
-const activeMeasure = computed(() => Math.floor((props.activeStep ?? -1) / groove.value.division))
+const activeMeasure = computed(() =>
+  Math.floor((props.activeStep ?? -1) / stepsPerMeasure(groove.value)),
+)
 const activeRepeat = computed(() => repeatFor(groove.value, activeMeasure.value))
 
 function availableWidth(): number {

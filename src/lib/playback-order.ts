@@ -1,4 +1,4 @@
-import { MAX_REPEAT, type Groove } from './model'
+import { MAX_REPEAT, stepsPerMeasure, type Groove } from './model'
 
 /**
  * One sounding position in the expanded track. `step` indexes the groove's cell
@@ -11,7 +11,10 @@ export interface PlaySlot {
   pass: number // 1-based
 }
 
-type RepeatSource = Pick<Groove, 'division' | 'measures'> & { repeats?: number[] }
+type RepeatSource = Pick<Groove, 'division' | 'measures'> & {
+  timeSig?: Groove['timeSig']
+  repeats?: number[]
+}
 
 export function repeatFor(g: RepeatSource, measure: number): number {
   const r = Math.round(g.repeats?.[measure] ?? 1)
@@ -30,13 +33,13 @@ export function hasRepeats(g: RepeatSource): boolean {
  * case for "no repeats".
  */
 export function expandTimeline(g: RepeatSource): PlaySlot[] {
-  const stepsPerMeasure = g.division
+  const width = stepsPerMeasure(g)
   const slots: PlaySlot[] = []
   for (let m = 0; m < g.measures; m++) {
     const times = repeatFor(g, m)
-    const start = m * stepsPerMeasure
+    const start = m * width
     for (let pass = 1; pass <= times; pass++) {
-      for (let i = 0; i < stepsPerMeasure; i++) slots.push({ step: start + i, measure: m, pass })
+      for (let i = 0; i < width; i++) slots.push({ step: start + i, measure: m, pass })
     }
   }
   return slots
@@ -45,6 +48,6 @@ export function expandTimeline(g: RepeatSource): PlaySlot[] {
 /** Length of the expanded track in steps. */
 export function playedStepCount(g: RepeatSource): number {
   let total = 0
-  for (let m = 0; m < g.measures; m++) total += repeatFor(g, m) * g.division
-  return total
+  for (let m = 0; m < g.measures; m++) total += repeatFor(g, m)
+  return total * stepsPerMeasure(g)
 }

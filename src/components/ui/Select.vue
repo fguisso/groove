@@ -25,7 +25,10 @@ const emit = defineEmits<{ (e: 'update:modelValue', v: T): void }>()
         // matching option so we emit the original typed value (e.g. number),
         // not the string — otherwise numeric model-values silently become
         // strings, which breaks downstream `===` checks and `v-for` counts.
-        const raw = (e.target as HTMLSelectElement).value
+        const select = e.target as HTMLSelectElement
+        const raw = select.value
+        // The parent may cancel an edit that would remove notes.
+        select.value = String(modelValue)
         const match = options.find((o) => String(o.value) === raw)
         emit('update:modelValue', match ? match.value : (raw as unknown as T))
       }

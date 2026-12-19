@@ -8,7 +8,7 @@
 // 8ths quietly loses its 16th-note detail instead of refusing to apply.
 
 import type { Groove } from './model'
-import { stepCount } from './model'
+import { stepCount, stepsPerMeasure } from './model'
 import { stateForBrush, type BrushState, type VoiceId } from './voices'
 
 export interface PresetLane {
@@ -42,13 +42,13 @@ export const PRESETS: readonly Preset[] = [
   {
     id: 'hats8',
     label: 'Hats in 8ths',
-    hint: 'Just the hi-hat lane, eight notes to the bar',
+    hint: 'Just the hi-hat lane, two notes per beat',
     lanes: [{ voice: 'hh', brush: 'normal', on: EIGHTHS }],
   },
   {
     id: 'hats16',
     label: 'Hats in 16ths',
-    hint: 'Just the hi-hat lane, sixteen notes to the bar',
+    hint: 'Just the hi-hat lane, four notes per beat',
     lanes: [{ voice: 'hh', brush: 'normal', on: SIXTEENTHS }],
   },
   {
@@ -76,7 +76,7 @@ export interface AppliedPreset {
  */
 export function applyPreset(g: Groove, preset: Preset, measure: number): AppliedPreset {
   const n = stepCount(g)
-  const perMeasure = g.division
+  const perMeasure = stepsPerMeasure(g)
   const beatsPerMeasure = g.timeSig[0]
   const stepsPerBeat = perMeasure / beatsPerMeasure
   const offset = measure * perMeasure
@@ -90,13 +90,15 @@ export function applyPreset(g: Groove, preset: Preset, measure: number): Applied
     const arr = [...(g.voices[lane.voice] ?? new Array(n).fill(0))]
     // Clear only this measure; the rest of the groove is not ours to touch.
     for (let i = 0; i < perMeasure; i++) arr[offset + i] = 0
-    for (const beat of lane.on) {
-      const step = beat * stepsPerBeat
-      if (!Number.isInteger(step) || step >= perMeasure) {
-        droppedNotes++
-        continue
+    for (let start = 0; start < perMeasure; start += g.division) {
+      for (const beat of lane.on) {
+        const step = beat * stepsPerBeat
+        if (!Number.isInteger(step) || step >= g.division) {
+          droppedNotes++
+          continue
+        }
+        arr[offset + start + step] = state
       }
-      arr[offset + step] = state
     }
     voices[lane.voice] = arr
   }

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import {
+  changeMeter,
   cycleSticking,
   cycleVoiceCell,
   emptyGroove,
@@ -75,6 +76,11 @@ export const useGrooveStore = defineStore('groove', {
     },
     setSwing(pct: number) {
       this.groove.swing = Math.max(0, Math.min(100, Math.round(pct)))
+    },
+    setMeter(beats: 4 | 8) {
+      if (this.groove.timeSig[0] === beats && this.groove.timeSig[1] === 4) return
+      this.pushHistory()
+      this.groove = changeMeter(this.groove, beats)
     },
     setDivision(d: Division) {
       this.pushHistory()
@@ -195,7 +201,7 @@ export const useGrooveStore = defineStore('groove', {
     },
     clearAll() {
       this.pushHistory()
-      const n = this.groove.voices.hh?.length ?? this.groove.division * this.groove.measures
+      const n = this.groove.voices.hh.length
       for (const v of VOICES) {
         const arr = this.groove.voices[v.id]
         if (arr) this.groove.voices[v.id] = new Array(n).fill(0)

@@ -1,6 +1,6 @@
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as Tone from 'tone'
-import type { Groove } from '@/lib/model'
+import { isEightFour, stepsPerMeasure, type Groove } from '@/lib/model'
 import { expandTimeline, type PlaySlot } from '@/lib/playback-order'
 import { VOICES, effectiveSynthKey } from '@/lib/voices'
 import { audibleTimeAt } from '@/lib/midi-clock'
@@ -255,7 +255,7 @@ export function usePlayback() {
       case 4:
         return '4n'
       case 6:
-        return '8t'
+        return isEightFour(g) ? '4t' : '8t'
       case 8:
         return '8n'
       case 12:
@@ -422,8 +422,8 @@ export function usePlayback() {
     const n = slots.length
     const stepDur = subdivision(g)
     const beatsPerMeasure = g.timeSig[0]
-    const stepsPerBeat = g.division / beatsPerMeasure
-    const stepsPerMeasure = g.division
+    const measureSteps = stepsPerMeasure(g)
+    const stepsPerBeat = measureSteps / beatsPerMeasure
 
     const beatSec = 60 / g.tempo
     const stepSec = Tone.Time(stepDur).toSeconds()
@@ -438,6 +438,7 @@ export function usePlayback() {
     // a per-second timer countdown. Looping replays everything cleanly.
     type Ev =
       | { kind: 'count'; beat: number }
+      | { kind: 'click' }
       | { kind: 'step'; index: number; slot: PlaySlot }
       | { kind: 'timer'; secLeft: number }
       | { kind: 'end' }
@@ -449,6 +450,12 @@ export function usePlayback() {
     }
     for (let i = 0; i < n; i++) {
       events.push([countInLen + stepSec * i + '', { kind: 'step', index: i, slot: slots[i] }])
+    }
+    // Quarter-note triplets put every other click between two cells.
+    if (isEightFour(g) && g.division === 6) {
+      for (let i = 1; i < n / stepsPerBeat; i += 2) {
+        events.push([countInLen + beatSec * i + '', { kind: 'click' }])
+      }
     }
     for (let i = 0; i < pauseSec; i++) {
       events.push([trackEnd + i + '', { kind: 'timer', secLeft: pauseSec - i }])
@@ -462,6 +469,11 @@ export function usePlayback() {
 
     let cycle = 0
     const newPart = new Tone.Part((time, ev: Ev) => {
+      if (ev.kind === 'click') {
+        if (g.metronome) p.click(time, 0.55)
+        return
+      }
+
       if (ev.kind === 'count') {
         p.click(time, ev.beat === 1 ? 1 : 0.6)
         Tone.getDraw().schedule(() => {
@@ -519,7 +531,7 @@ export function usePlayback() {
       }
 
       if (g.metronome && step % stepsPerBeat === 0) {
-        const isDownbeat = step % stepsPerMeasure === 0
+        const isDownbeat = step % measureSteps === 0
         p.click(time, isDownbeat ? 1 : 0.55)
       }
 

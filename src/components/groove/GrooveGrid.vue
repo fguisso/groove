@@ -5,7 +5,7 @@ import { useGrooveStore } from '@/stores/groove'
 import { useMidiStore, type LiveMarkerGrade } from '@/stores/midi'
 import { VOICE_BY_ID, stateForBrush, type VoiceId } from '@/lib/voices'
 import { repeatFor } from '@/lib/playback-order'
-import type { Sticking } from '@/lib/model'
+import { isEightFour, stepsPerMeasure as measureSize, type Sticking } from '@/lib/model'
 import NoteCell from './NoteCell.vue'
 import MeasureTabs from './MeasureTabs.vue'
 import PresetPicker from './PresetPicker.vue'
@@ -15,8 +15,9 @@ const store = useGrooveStore()
 const { groove, selectedMeasure, brush } = storeToRefs(store)
 const midi = useMidiStore()
 
-const stepsPerMeasure = computed(() => groove.value.division)
-const perBeat = computed(() => groove.value.division / (groove.value.timeSig[1] === 8 ? 2 : 1))
+const stepsPerMeasure = computed(() => measureSize(groove.value))
+const perBeat = computed(() => stepsPerMeasure.value / groove.value.timeSig[0])
+const eightBeats = computed(() => isEightFour(groove.value))
 
 // In single mode (paused) only the selected measure is rendered. In stack
 // mode (playing) every measure is rendered as its own block, vertically.
@@ -31,10 +32,10 @@ const visibleMeasures = computed(() =>
 const gridStyle = computed(() => ({ '--steps': String(stepsPerMeasure.value) }))
 
 function isBeat(localIdx: number) {
-  return localIdx % perBeat.value === 0
+  return localIdx === 0 || (eightBeats.value && localIdx % perBeat.value === 0)
 }
 function isDownbeat(localIdx: number) {
-  return localIdx % (perBeat.value * groove.value.timeSig[0]) === 0
+  return localIdx === 0
 }
 function globalIdx(measure: number, localIdx: number) {
   return measure * stepsPerMeasure.value + localIdx
@@ -364,6 +365,18 @@ watch([() => stepsPerMeasure.value, () => props.isPlaying, lanes], () => nextTic
           </div>
 
           <div class="note-grid p-3" :class="!showSticking && 'pt-2'" :style="gridStyle">
+            <div
+              v-if="eightBeats"
+              class="beat-ruler grid grid-cols-8 gap-1 font-mono text-xs tabular text-muted-foreground"
+            >
+              <span
+                v-for="beat in 8"
+                :key="beat"
+                class="border-b pb-1 text-center"
+                :class="beat === 1 ? 'text-primary border-primary' : 'border-border'"
+                >{{ beat }}</span
+              >
+            </div>
             <template v-if="showSticking">
               <button
                 type="button"
@@ -445,6 +458,13 @@ watch([() => stepsPerMeasure.value, () => props.isPlaying, lanes], () => nextTic
 </template>
 
 <style scoped>
+.beat-ruler {
+  grid-column: 2 / -1;
+}
+.note-grid :deep(.cell-gap) {
+  margin-left: 4px;
+  width: auto;
+}
 .touch-scroll {
   -webkit-overflow-scrolling: touch;
   /* Keep a horizontal flick inside the grid instead of triggering the browser's

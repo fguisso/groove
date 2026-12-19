@@ -16,7 +16,7 @@ import { useUrlSync } from '@/composables/useUrlSync'
 import { usePlayback } from '@/composables/usePlayback'
 import { useWakeLock } from '@/composables/useWakeLock'
 import { useTour } from '@/composables/useTour'
-import { DIVISIONS } from '@/lib/model'
+import { DIVISIONS, hasSecondHalfContent, stepsPerMeasure } from '@/lib/model'
 import { useMidiPractice } from '@/composables/useMidiPractice'
 import PracticeFeedback from '@/components/groove/PracticeFeedback.vue'
 import TopBar from '@/components/shell/TopBar.vue'
@@ -102,13 +102,34 @@ function onStop() {
   // single-mode grid resumes on whatever bar the user paused on.
   const s = currentStep.value
   if (s >= 0) {
-    const m = Math.floor(s / groove.value.division) % groove.value.measures
+    const m = Math.floor(s / stepsPerMeasure(groove.value)) % groove.value.measures
     store.setSelectedMeasure(m)
   }
   midiPractice.finish()
   practiceTimer.stop()
   stop()
 }
+
+function onMeterChange(beats: number) {
+  if (beats !== 4 && beats !== 8) return
+  if (
+    beats === 4 &&
+    hasSecondHalfContent(groove.value) &&
+    !window.confirm(
+      'Switch to 4/4? This removes notes and sticking on beats 5 to 8 of every measure. You can undo this change.',
+    )
+  )
+    return
+  store.setMeter(beats)
+}
+
+// Undo and navigation can also change the meter after playback was scheduled.
+watch(
+  () => groove.value.timeSig[0],
+  () => {
+    if (isPlaying.value) onStop()
+  },
+)
 
 // Global shortcuts: Space toggles play/pause, Cmd/Ctrl+Z undoes.
 function onKeydown(e: KeyboardEvent) {
@@ -174,13 +195,23 @@ async function onExportPng() {
             @update:model-value="store.setDivision($event as typeof groove.division)"
           />
         </div>
-        <div
-          class="ml-auto flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-muted-foreground"
-        >
-          <span>Time</span>
-          <span class="text-foreground tabular"
-            >{{ groove.timeSig[0] }}/{{ groove.timeSig[1] }}</span
+        <div class="ml-auto flex items-center gap-2">
+          <label
+            for="meter"
+            class="text-[10px] font-mono uppercase tracking-widest text-muted-foreground"
+            >Time</label
           >
+          <Select
+            id="meter"
+            aria-label="Time signature"
+            :disabled="isPlaying"
+            :model-value="groove.timeSig[0]"
+            :options="[
+              { label: '4/4', value: 4 },
+              { label: '8/4', value: 8 },
+            ]"
+            @update:model-value="onMeterChange"
+          />
         </div>
       </div>
 

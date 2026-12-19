@@ -1,4 +1,11 @@
-import { normalizeRepeats, resizeArrays, type Division, type Groove, type Sticking } from './model'
+import {
+  stepCount,
+  normalizeRepeats,
+  resizeArrays,
+  type Division,
+  type Groove,
+  type Sticking,
+} from './model'
 import { hasRepeats as anyRepeats, repeatFor } from './playback-order'
 import { VOICES, VOICE_BY_ID, type VoiceId } from './voices'
 
@@ -149,7 +156,7 @@ export function encode(g: Groove): string {
   const divCode = DIV_CODES.indexOf(g.division)
   if (divCode < 0) throw new Error(`codec: unsupported division ${g.division}`)
   if (VOICES.length > 8) throw new Error('codec: too many voices for 1-byte presence bitmap')
-  const n = g.voices.hh?.length ?? g.division * g.measures
+  const n = stepCount(g)
   const w = new BitWriter()
 
   let presence = 0
@@ -228,7 +235,8 @@ function decodeV4(r: BitReader): Groove | null {
 
   const division = DIV_CODES[divCode]
   if (!division) return null
-  const n = division * measures
+  const timeSig: Groove['timeSig'] = [ts >> 4, ts & 0x0f]
+  const n = stepCount({ division, measures, timeSig })
   if (n <= 0 || n > 2048) return null
 
   const voices: Partial<Record<VoiceId, number[]>> = {}
@@ -261,7 +269,7 @@ function decodeV4(r: BitReader): Groove | null {
     v: 1,
     title,
     author,
-    timeSig: [(ts >> 4) & 0x0f, ts & 0x0f],
+    timeSig,
     division,
     measures,
     tempo,
@@ -299,7 +307,8 @@ function decodeV3(r: BitReader): Groove | null {
 
   const division = DIV_CODES[divCode]
   if (!division) return null
-  const n = division * measures
+  const timeSig: Groove['timeSig'] = [ts >> 4, ts & 0x0f]
+  const n = stepCount({ division, measures, timeSig })
   if (n <= 0 || n > 2048) return null
 
   const hh = new Array(n).fill(0) as number[]
@@ -345,7 +354,7 @@ function decodeV3(r: BitReader): Groove | null {
     v: 1,
     title,
     author,
-    timeSig: [(ts >> 4) & 0x0f, ts & 0x0f],
+    timeSig,
     division,
     measures,
     tempo,

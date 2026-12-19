@@ -1,11 +1,11 @@
 import { Midi } from '@tonejs/midi'
-import type { Groove } from './model'
+import { stepsPerMeasure, type Groove } from './model'
 import { expandTimeline } from './playback-order'
 import { VOICES } from './voices'
 
 function stepDurationSec(g: Groove): number {
   const beatsPerSec = g.tempo / 60
-  const stepsPerBeat = g.division / g.timeSig[0]
+  const stepsPerBeat = stepsPerMeasure(g) / g.timeSig[0]
   return 1 / (beatsPerSec * stepsPerBeat)
 }
 

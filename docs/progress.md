@@ -4,6 +4,16 @@ Running journal. Newest entry on top. Append a dated entry whenever a meaningful
 
 ---
 
+## 2026-12-19 - Eight-beat measures
+
+Added an editor choice between 4/4 and 8/4. The division still counts cells per whole note. Each 8/4 bar keeps its own repeat count, shows eight numbered beats and plays for eight quarters. Switching to 8/4 pads each bar with silence. Applying a preset fills both halves. The editor asks before shortening occupied bars and supports undo. See [Eight-beat measures](specs/eight-beat-measures.md).
+
+The URL uses the existing signature byte. Grid, notation, playback and MIDI export now share the measure length. The 8/4 score uses evenly spaced tick positions to keep dense charts readable and explicit triplets for divisions 6, 12 and 24. The 4/4 renderer retains its previous formatting.
+
+All 106 tests, type checks, lint, formatting and build passed. Local muted Chromium checks covered editing, shared links, playback, MIDI files, narrow viewports and read-only embeds. No physical kit was used. The changes remain in an isolated worktree for review.
+
+---
+
 ## 2026-11-07: Correct MIDI clock alignment and preserve practice feedback
 
 Confirmed the published scorer reads Tone 15.1.22's 100 ms scheduler lookahead as if it were the audible clock. At 122 BPM this rounds ideal hits into the next, usually empty, sixteenth. The saved 25-measure study reproduces 312 false red markers from 318 ideal notes; the corrected path matches all 318. MIDI receipt timestamps now map through the audio output clock, with residual offset applied before matching. Expected notes come from actual scheduler callback times, preserving repeats, tempo changes and programmed swing.

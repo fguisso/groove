@@ -50,8 +50,19 @@ export function normalizeRepeats(repeats: number[] | undefined, measures: number
   return out
 }
 
-export function stepCount(g: Pick<Groove, 'division' | 'measures'>): number {
-  return g.division * g.measures
+type GridSize = Pick<Groove, 'division'> & Partial<Pick<Groove, 'timeSig'>>
+
+export function isEightFour(g: Partial<Pick<Groove, 'timeSig'>>): boolean {
+  return g.timeSig?.[0] === 8 && g.timeSig[1] === 4
+}
+
+// Division counts cells per whole note. Older callers without a signature use 4/4.
+export function stepsPerMeasure(g: GridSize): number {
+  return isEightFour(g) ? 2 * g.division : g.division
+}
+
+export function stepCount(g: GridSize & Pick<Groove, 'measures'>): number {
+  return stepsPerMeasure(g) * g.measures
 }
 
 const DEFAULT_VOICES: VoiceId[] = ['hh', 'sn', 'kk']
@@ -59,7 +70,7 @@ const DEFAULT_VOICES: VoiceId[] = ['hh', 'sn', 'kk']
 export function emptyGroove(overrides: Partial<Groove> = {}): Groove {
   const division: Division = overrides.division ?? 16
   const measures = overrides.measures ?? 1
-  const n = division * measures
+  const n = stepCount({ division, measures, timeSig: overrides.timeSig })
   const voices: Partial<Record<VoiceId, number[]>> = {}
   for (const id of DEFAULT_VOICES) {
     voices[id] = overrides.voices?.[id] ?? new Array(n).fill(0)
@@ -116,6 +127,37 @@ export function resizeArrays(g: Groove | PartialGroove): Groove {
     sticking,
     repeats: normalizeRepeats(g.repeats, g.measures),
   }
+}
+
+export function hasSecondHalfContent(g: Groove): boolean {
+  const width = stepsPerMeasure(g)
+  const inSecondHalf = (i: number) => i % width >= g.division
+  return (
+    g.sticking.some((value, i) => value !== '-' && inSecondHalf(i)) ||
+    Object.values(g.voices).some((lane) => lane.some((value, i) => value !== 0 && inSecondHalf(i)))
+  )
+}
+
+export function changeMeter(g: Groove, beats: 4 | 8): Groove {
+  const timeSig: Groove['timeSig'] = [beats, 4]
+  const before = stepsPerMeasure(g)
+  const after = stepsPerMeasure({ division: g.division, timeSig })
+  // Resize each bar independently so the next bar never moves into beats 5 to 8.
+  function reflow<T>(lane: T[], empty: T): T[] {
+    const out = new Array<T>(after * g.measures).fill(empty)
+    for (let m = 0; m < g.measures; m++) {
+      for (let i = 0; i < Math.min(before, after); i++) {
+        out[m * after + i] = lane[m * before + i]
+      }
+    }
+    return out
+  }
+  const voices = { ...g.voices }
+  for (const id of VOICE_IDS) {
+    const lane = g.voices[id]
+    if (lane) voices[id] = reflow(lane, 0)
+  }
+  return { ...g, timeSig, voices, sticking: reflow(g.sticking, '-') }
 }
 
 export function cycleHat(v: HatValue): HatValue {

@@ -12,9 +12,10 @@ import {
   Stave,
   StaveNote,
   Stem,
+  Tuplet,
   Voice,
 } from 'vexflow'
-import type { Groove } from './model'
+import { isEightFour, stepsPerMeasure, type Groove } from './model'
 import { repeatFor } from './playback-order'
 import { scoreLayout } from './score-layout'
 import { VOICES, type VoiceId } from './voices'
@@ -34,7 +35,7 @@ const VOICE_LINE: Record<VoiceId, number> = {
   kk: 3.5, // f/4
 }
 
-// Map { stepsPerBeat: { span → VexFlow duration } }. Covers 4/4 with the
+// Map { stepsPerBeat: { span → VexFlow duration } }. Covers quarter-note meters with the
 // supported divisions. Dotted durations collapse "note + following empty"
 // spans so beams read as one group per beat, without rest glyphs in the middle.
 const DURATION_TABLE: Record<number, Record<number, string>> = {
@@ -98,10 +99,12 @@ function buildCellKeys(g: Groove, step: number) {
 function buildMainVoice(
   g: Groove,
   measureStart: number,
+  tripletDuration: string | undefined,
 ): { builts: Built[]; stepToBuiltIdx: number[] } {
-  const div = g.division
-  const stepsPerBeat = div / g.timeSig[0]
-  const numBeats = g.timeSig[0]
+  const div = stepsPerMeasure(g)
+  // Keep each triplet cell separate so the three notes can share a bracket.
+  const numBeats = tripletDuration ? div : g.timeSig[0]
+  const stepsPerBeat = div / numBeats
   const builts: Built[] = []
   const stepToBuiltIdx: number[] = new Array(div)
 
@@ -117,8 +120,10 @@ function buildMainVoice(
       while (j < stepsPerBeat && !hasAnyHit(g, measureStart + beatStart + j)) {
         j++
       }
+      // Five or seven 32nds need a separate rest for the final cell.
+      if (isEightFour(g) && stepsPerBeat === 8 && (j - i === 5 || j - i === 7)) j--
       const span = j - i
-      const dur = durationForSpan(span, stepsPerBeat)
+      const dur = tripletDuration ?? durationForSpan(span, stepsPerBeat)
       const builtIdx = builts.length
 
       if (hasNote) {
@@ -179,14 +184,22 @@ function toStaveNote(b: Built): StaveNote {
 // up by whole text lines instead; ~3 lines clears the beat-group beam.
 const STICKING_TEXT_LINE = 3
 
-function buildStickingNotes(g: Groove, measureStart: number): GhostNote[] {
-  const div = g.division
+function buildStickingNotes(
+  g: Groove,
+  measureStart: number,
+  tripletDuration: string | undefined,
+): GhostNote[] {
+  const div = stepsPerMeasure(g)
   // Ghost notes at base step resolution. cellDuration for single step:
-  const stepDur = ({ 4: 'q', 8: '8', 16: '16', 32: '32' } as Record<number, string>)[div] ?? '16'
+  const stepDur =
+    tripletDuration ??
+    ({ 4: 'q', 8: '8', 16: '16', 32: '32' } as Record<number, string>)[g.division] ??
+    '16'
   const notes: GhostNote[] = []
   for (let i = 0; i < div; i++) {
     const stk = g.sticking[measureStart + i]
     const n = new GhostNote(stepDur)
+    if (tripletDuration) n.applyTickMultiplier(2, 3)
     if (stk && stk !== '-') {
       n.addModifier(
         new Annotation(stk).setVerticalJustification('top').setTextLine(STICKING_TEXT_LINE),
@@ -242,7 +255,10 @@ export function renderScore(
   opts: { width?: number; singleRow?: boolean } = {},
 ): RenderResult {
   container.innerHTML = ''
-  const stepsPerMeasure = g.division
+  const measureSteps = stepsPerMeasure(g)
+  const eightBeats = isEightFour(g)
+  const tripletDuration =
+    eightBeats && g.division % 3 === 0 ? String((g.division * 2) / 3) : undefined
   const measures = g.measures
   const width = opts.width ?? Math.max(360, container.clientWidth || 720)
 
@@ -253,7 +269,7 @@ export function renderScore(
     measureWidth,
     totalWidth,
     height,
-  } = scoreLayout(width, measures, stepsPerMeasure, opts.singleRow)
+  } = scoreLayout(width, measures, measureSteps, opts.singleRow, g.timeSig[0])
   const STAVE_TOP_IN_ROW = 40 // headroom above each stave for the sticking glyphs
 
   const renderer = new Renderer(container, Renderer.Backends.SVG)
@@ -293,22 +309,37 @@ export function renderScore(
       for (const v of VOICES) voiceY[v.id] = stave.getYForLine(VOICE_LINE[v.id])
     }
 
-    const measureStart = m * stepsPerMeasure
-    const { builts, stepToBuiltIdx } = buildMainVoice(g, measureStart)
+    const measureStart = m * measureSteps
+    const { builts, stepToBuiltIdx } = buildMainVoice(g, measureStart, tripletDuration)
     const mainNotes = builts.map((b) => toStaveNote(b))
+
+    const tuplets: Tuplet[] = []
+    if (tripletDuration) {
+      for (let i = 0; i < mainNotes.length; i += 3) {
+        tuplets.push(new Tuplet(mainNotes.slice(i, i + 3)))
+      }
+    }
 
     const mainVoice = new Voice({ num_beats: g.timeSig[0], beat_value: g.timeSig[1] })
     mainVoice.setStrict(false)
     mainVoice.addTickables(mainNotes)
 
-    const stickingNotes = buildStickingNotes(g, measureStart)
+    const stickingNotes = buildStickingNotes(g, measureStart, tripletDuration)
     const stickingVoice = new Voice({ num_beats: g.timeSig[0], beat_value: g.timeSig[1] })
     stickingVoice.setStrict(false)
     stickingVoice.addTickables(stickingNotes)
 
-    new Formatter()
-      .joinVoices([mainVoice, stickingVoice])
-      .format([mainVoice, stickingVoice], measureWidth - 40)
+    const voices = [mainVoice, stickingVoice]
+    const formatter = new Formatter().joinVoices(voices)
+    if (eightBeats) {
+      formatter.formatToStave(voices, stave)
+      // Dense 8/4 bars can collapse under VexFlow's automatic spacing.
+      // Each ghost shares its tick context with the drum notes at that step.
+      const spacing = (stave.getNoteEndX() - stave.getNoteStartX() - 20) / measureSteps
+      stickingNotes.forEach((note, i) => note.getTickContext().setX(i * spacing))
+    } else {
+      formatter.format(voices, measureWidth - 40)
+    }
 
     for (const n of mainNotes) if (!n.isRest()) n.setStemDirection(Stem.UP)
 
@@ -326,6 +357,7 @@ export function renderScore(
     mainVoice.draw(ctx, stave)
     stickingVoice.draw(ctx, stave)
     mainBeams.forEach((b) => b.setContext(ctx).draw())
+    tuplets.forEach((t) => t.setContext(ctx).draw())
 
     // Per-step markers: fixed-width highlight centered on the notehead of the
     // note currently ringing. Steps that share a note (e.g. an 8th covering
@@ -334,7 +366,7 @@ export function renderScore(
     // getNoteHeadBeginX/EndX give the actual notehead glyph bounds — cleaner
     // than getAbsoluteX which is the tick-context X and sits slightly left.
     const markerWidth = 18
-    for (let s = 0; s < stepsPerMeasure; s++) {
+    for (let s = 0; s < measureSteps; s++) {
       const bIdx = stepToBuiltIdx[s]
       const note = mainNotes[bIdx] as StaveNote & {
         getNoteHeadBeginX?: () => number
