@@ -5,6 +5,7 @@ import {
   cycleVoiceCell,
   emptyGroove,
   resizeArrays,
+  stepsPerMeasure,
   MAX_REPEAT,
   type Division,
   type Groove,
@@ -94,6 +95,18 @@ export const useGrooveStore = defineStore('groove', {
       if (this.selectedMeasure > this.groove.measures - 1) {
         this.selectedMeasure = this.groove.measures - 1
       }
+    },
+    removeMeasure() {
+      const g = this.groove
+      if (g.measures <= 1) return
+      this.pushHistory()
+      const width = stepsPerMeasure(g)
+      const start = this.selectedMeasure * width
+      for (const lane of Object.values(g.voices)) lane.splice(start, width)
+      g.sticking.splice(start, width)
+      g.repeats.splice(this.selectedMeasure, 1)
+      g.measures--
+      this.setSelectedMeasure(this.selectedMeasure)
     },
     setRepeat(measure: number, n: number) {
       if (measure < 0 || measure >= this.groove.measures) return

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { Plus, ChevronLeft, ChevronRight, Minus, Repeat } from 'lucide-vue-next'
 import { useGrooveStore } from '@/stores/groove'
-import { MAX_REPEAT } from '@/lib/model'
+import { MAX_REPEAT, stepsPerMeasure } from '@/lib/model'
 import { repeatFor } from '@/lib/playback-order'
 
 const MAX_MEASURES = 8
@@ -29,6 +29,24 @@ function addMeasure() {
   const next = groove.value.measures + 1
   store.setMeasures(next)
   store.setSelectedMeasure(next - 1)
+}
+
+function removeMeasure() {
+  const g = groove.value
+  const m = selectedMeasure.value
+  const width = stepsPerMeasure(g)
+  const start = m * width
+  const end = start + width
+  const hasContent =
+    repeat.value > 1 ||
+    g.sticking.slice(start, end).some((s) => s !== '-') ||
+    Object.values(g.voices).some((lane) => lane.slice(start, end).some(Boolean))
+  if (
+    hasContent &&
+    !window.confirm(`Remove measure ${m + 1} and its contents? You can undo this change.`)
+  )
+    return
+  store.removeMeasure()
 }
 
 function step(delta: number) {
@@ -87,6 +105,19 @@ function step(delta: number) {
       @click="addMeasure"
     >
       <Plus class="h-3 w-3" :stroke-width="2.5" />
+    </button>
+
+    <button
+      type="button"
+      class="measure-tab measure-tab--add"
+      :disabled="groove.measures <= 1"
+      :title="
+        groove.measures <= 1 ? 'Keep at least one measure' : `Remove measure ${selectedMeasure + 1}`
+      "
+      :aria-label="`Remove measure ${selectedMeasure + 1}`"
+      @click="removeMeasure"
+    >
+      <Minus class="h-3 w-3" :stroke-width="2.5" />
     </button>
 
     <!-- Repeat count for the selected bar. Sits with the tabs because it is the

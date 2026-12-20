@@ -90,6 +90,11 @@ watch(isPlaying, (playing, wasPlaying) => {
   if (!playing && wasPlaying) midiPractice.finish()
 })
 
+watch(
+  () => groove.value.measures,
+  () => midi.clearMarkers(),
+)
+
 function onPlay() {
   midiPractice.start()
   play(groove.value, {
