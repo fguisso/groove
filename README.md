@@ -14,6 +14,8 @@ It also sparked my curiosity about the stack behind music software on the web: h
 
 **Compact playback controls.** Play/Stop, tempo, Loop and Metro stay visible. More reveals Follow, Swing, count-in, speed training, pause and timer settings; Less folds them away without resetting values. The disclosure starts collapsed on desktop and smaller screens.
 
+**Flams.** Choose Flam in the brush bar, then tap a snare or tom cell. A small slashed grace note precedes the main stroke on the staff. Both hits are included in playback and MIDI export.
+
 **Remove a measure.** Select the measure, then press the minus button next to the add button. The editor asks before removing notes, sticking or repeat settings and keeps at least one measure. Undo restores the deleted bar.
 
 **Time signature.** Choose 4/4 (the default) or 8/4 under Time. Switching to 8/4 keeps the first four beats of each measure and adds four silent beats. At 16ths, the grid shows 32 cells per lane with beats numbered 1 through 8. Presets fill both halves of the selected measure. Switching back asks for confirmation if any notes or sticking would be removed. Undo restores the full measure.

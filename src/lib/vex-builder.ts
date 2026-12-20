@@ -7,6 +7,8 @@ import {
   Formatter,
   Fraction,
   GhostNote,
+  GraceNote,
+  GraceNoteGroup,
   Renderer,
   type RenderContext,
   Stave,
@@ -62,6 +64,7 @@ function hasAnyHit(g: Groove, step: number): boolean {
 }
 
 interface Built {
+  graceKeys?: string[]
   keys: string[]
   duration: string
   articulations: { type: string; position: number }[]
@@ -72,6 +75,7 @@ interface Built {
 
 function buildCellKeys(g: Groove, step: number) {
   const keys: string[] = []
+  const graceKeys: string[] = []
   const articulations: { type: string; position: number }[] = []
   const annotations: { text: string; justify: 'top' | 'bottom' }[] = []
 
@@ -83,10 +87,11 @@ function buildCellKeys(g: Groove, step: number) {
     const def = voice.states[state]
     if (!def) continue
     keys.push(def.vexKey ?? voice.vexKey)
+    if (def.brush === 'flam') graceKeys.push(voice.vexKey)
     if (def.articulation) articulations.push({ type: def.articulation, position: 3 })
     if (def.annotation) annotations.push({ text: def.annotation, justify: 'top' })
   }
-  return { keys, articulations, annotations }
+  return { keys, graceKeys, articulations, annotations }
 }
 
 // Single voice per measure. Within each beat, consecutive empty steps are
@@ -130,6 +135,7 @@ function buildMainVoice(
         const cell = buildCellKeys(g, step)
         builts.push({
           keys: cell.keys,
+          graceKeys: cell.graceKeys,
           duration: dur,
           articulations: cell.articulations,
           annotations: cell.annotations,
@@ -165,6 +171,15 @@ function toStaveNote(b: Built): StaveNote {
     stem_direction: Stem.UP,
   })
   note.setStemDirection(Stem.UP)
+  if (b.graceKeys?.length) {
+    const grace = new GraceNote({
+      keys: b.graceKeys,
+      duration: '8',
+      slash: true,
+      stem_direction: Stem.UP,
+    })
+    note.addModifier(new GraceNoteGroup([grace]))
+  }
   for (const a of b.articulations) {
     note.addModifier(new Articulation(a.type).setPosition(a.position))
   }
@@ -335,8 +350,9 @@ export function renderScore(
       formatter.formatToStave(voices, stave)
       // Dense 8/4 bars can collapse under VexFlow's automatic spacing.
       // Each ghost shares its tick context with the drum notes at that step.
-      const spacing = (stave.getNoteEndX() - stave.getNoteStartX() - 20) / measureSteps
-      stickingNotes.forEach((note, i) => note.getTickContext().setX(i * spacing))
+      const inset = builts[0]?.graceKeys?.length ? 18 : 0
+      const spacing = (stave.getNoteEndX() - stave.getNoteStartX() - 20 - inset) / measureSteps
+      stickingNotes.forEach((note, i) => note.getTickContext().setX(inset + i * spacing))
     } else {
       formatter.format(voices, measureWidth - 40)
     }

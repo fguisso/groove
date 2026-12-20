@@ -10,10 +10,11 @@ import { hasRepeats as anyRepeats, repeatFor } from './playback-order'
 import { VOICES, VOICE_BY_ID, type VoiceId } from './voices'
 
 /**
- * Wire format v4 — registry-driven.
+ * Wire formats v4 and v5. Only flams need v5, which widens snare and toms
+ * to three bits. The v4 layout remains fixed for existing links.
  *
  * Header (byte-aligned):
- *   0       u8   format version (= 4)
+ *   0       u8   format version (4 or 5)
  *   1..2    u16  tempo (little-endian)
  *   3       u8   swing (0..100)
  *   4       u8   timeSig: (num<<4) | den
@@ -45,7 +46,11 @@ import { VOICES, VOICE_BY_ID, type VoiceId } from './voices'
  * maps to `t3` and `cy` maps to `ride` in the v4 model.
  */
 
-const FORMAT_VERSION = 4
+function cellBits(id: VoiceId, version: number) {
+  if (version === 4) return id === 'hh' ? 3 : 2
+  return VOICE_BY_ID[id].bitsPerCell
+}
+
 const DIV_CODES: Division[] = [4, 6, 8, 12, 16, 24, 32]
 const STICK: Sticking[] = ['-', 'R', 'L', 'B']
 
@@ -171,7 +176,11 @@ export function encode(g: Groove): string {
   const hasSticking = !allDash(g.sticking)
   const hasRepeats = anyRepeats(g)
 
-  w.writeByte(FORMAT_VERSION)
+  const hasFlams = presentVoices.some((id) =>
+    g.voices[id]!.some((state) => VOICE_BY_ID[id].states[state]?.brush === 'flam'),
+  )
+  const version = hasFlams ? 5 : 4
+  w.writeByte(version)
   w.writeByte(g.tempo & 0xff)
   w.writeByte((g.tempo >> 8) & 0xff)
   w.writeByte(g.swing & 0xff)
@@ -188,10 +197,10 @@ export function encode(g: Groove): string {
   w.writeByte(presence & 0xff)
 
   for (const id of presentVoices) {
-    const meta = VOICE_BY_ID[id]
+    const bits = cellBits(id, version)
     const arr = g.voices[id]!
-    const mask = (1 << meta.bitsPerCell) - 1
-    for (let i = 0; i < n; i++) w.writeBits((arr[i] ?? 0) & mask, meta.bitsPerCell)
+    const mask = (1 << bits) - 1
+    for (let i = 0; i < n; i++) w.writeBits((arr[i] ?? 0) & mask, bits)
   }
   if (hasSticking) {
     for (let i = 0; i < n; i++) {
@@ -218,7 +227,7 @@ export function encode(g: Groove): string {
   return toBase64Url(w.toBytes())
 }
 
-function decodeV4(r: BitReader): Groove | null {
+function decodeRegistry(r: BitReader, version: number): Groove | null {
   const tempo = r.readByte() | (r.readByte() << 8)
   const swing = r.readByte()
   const ts = r.readByte()
@@ -243,7 +252,8 @@ function decodeV4(r: BitReader): Groove | null {
   VOICES.forEach((v, i) => {
     if (!(presence & (1 << i))) return
     const cells = new Array(n).fill(0) as number[]
-    for (let k = 0; k < n; k++) cells[k] = r.readBits(v.bitsPerCell)
+    const bits = cellBits(v.id, version)
+    for (let k = 0; k < n; k++) cells[k] = r.readBits(bits)
     voices[v.id] = cells
   })
 
@@ -372,7 +382,7 @@ export function decode(payload: string): Groove | null {
     const bytes = fromBase64Url(payload)
     const r = new BitReader(bytes)
     const v = r.readByte()
-    if (v === FORMAT_VERSION) return decodeV4(r)
+    if (v === 4 || v === 5) return decodeRegistry(r, v)
     if (v === 3) return decodeV3(r)
     return null
   } catch {

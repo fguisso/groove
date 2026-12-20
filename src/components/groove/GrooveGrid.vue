@@ -452,7 +452,8 @@ watch([() => stepsPerMeasure.value, () => props.isPlaying, lanes], () => nextTic
       <span class="font-mono text-foreground">f</span> foot. Snare / kick:
       <span class="font-mono text-foreground">●</span> normal,
       <span class="font-mono text-warn">◆</span> accent,
-      <span class="font-mono text-foreground">○</span> ghost.
+      <span class="font-mono text-foreground">○</span> ghost. Snare and toms:
+      <span class="font-mono text-foreground">•●</span> flam.
     </p>
   </section>
 </template>

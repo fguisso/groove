@@ -1,7 +1,7 @@
 import { Midi } from '@tonejs/midi'
 import { stepsPerMeasure, type Groove } from './model'
 import { expandTimeline } from './playback-order'
-import { VOICES } from './voices'
+import { FLAM_VELOCITY, flamLead, VOICES } from './voices'
 
 function stepDurationSec(g: Groove): number {
   const beatsPerSec = g.tempo / 60
@@ -9,7 +9,7 @@ function stepDurationSec(g: Groove): number {
   return 1 / (beatsPerSec * stepsPerBeat)
 }
 
-export async function exportMidi(g: Groove) {
+export function buildMidi(g: Groove) {
   const midi = new Midi()
   midi.header.setTempo(g.tempo)
   midi.header.timeSignatures.push({ ticks: 0, timeSignature: g.timeSig })
@@ -31,15 +31,34 @@ export async function exportMidi(g: Groove) {
       if (state === 0) continue
       const def = voice.states[state]
       if (!def || def.midi == null || def.velocity == null) continue
+      let time = step * i
+      if (def.brush === 'flam') {
+        const lead = flamLead(step)
+        // A MIDI file has no negative ticks. Leave space for a grace note at tick zero.
+        time = Math.max(time, lead)
+        track.addNote({
+          midi: def.midi,
+          time: time - lead,
+          duration: lead * 0.7,
+          velocity: FLAM_VELOCITY,
+        })
+      }
+      const next = slots[i + 1]
+      const beforeFlam = next && voice.states[arr[next.step]]?.brush === 'flam'
       track.addNote({
         midi: def.midi,
-        time: step * i,
-        duration: dur,
+        time,
+        duration: Math.min(dur, (i + 1) * step - time - (beforeFlam ? flamLead(step) : 0)),
         velocity: def.velocity,
       })
     }
   }
 
+  return midi
+}
+
+export async function exportMidi(g: Groove) {
+  const midi = buildMidi(g)
   const blob = new Blob([midi.toArray()], { type: 'audio/midi' })
   download(blob, `${(g.title || 'groove').replace(/\s+/g, '_')}.mid`)
 }

@@ -2,7 +2,7 @@ import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as Tone from 'tone'
 import { isEightFour, stepsPerMeasure, type Groove } from '@/lib/model'
 import { expandTimeline, type PlaySlot } from '@/lib/playback-order'
-import { VOICES, effectiveSynthKey } from '@/lib/voices'
+import { FLAM_VELOCITY, flamLead, VOICES, effectiveSynthKey } from '@/lib/voices'
 import { audibleTimeAt } from '@/lib/midi-clock'
 import type { PracticeSlot } from '@/lib/midi-practice'
 
@@ -505,30 +505,28 @@ export function usePlayback() {
 
       const step = ev.slot.step
       if (ev.index === 0) cycle++
-      onScheduledStep?.({
-        atSec: time,
-        step,
-        pass: ev.slot.pass,
-        cycle,
-        stepSec: Tone.Time(stepDur).toSeconds(),
-        notes: VOICES.flatMap((v) => {
-          const state = g.voices[v.id]?.[step] ?? 0
-          const midi = v.states[state]?.midi
-          return state && midi != null ? [{ voiceId: v.id, midi }] : []
-        }),
-      })
+      const duration = Tone.Time(stepDur).toSeconds()
+      const lead = flamLead(duration)
+      const notes: PracticeSlot['notes'] = []
+      const graceNotes: PracticeSlot['notes'] = []
       for (const voice of VOICES) {
-        const arr = g.voices[voice.id]
-        if (!arr) continue
-        const state = arr[step] ?? 0
-        if (state === 0) continue
-        const synthKey = effectiveSynthKey(voice.id, state)
-        if (!synthKey) continue
-        const trigger = p[synthKey as SynthKey]
-        if (!trigger) continue
+        const state = g.voices[voice.id]?.[step] ?? 0
         const def = voice.states[state]
+        if (!state || def?.midi == null) continue
+        const synthKey = effectiveSynthKey(voice.id, state)
+        const trigger = synthKey && p[synthKey as SynthKey]
+        if (!trigger) continue
+        const note = { voiceId: voice.id, midi: def.midi }
+        if (def.brush === 'flam') {
+          trigger(time - lead, FLAM_VELOCITY)
+          graceNotes.push(note)
+        }
         trigger(time, def.velocity ?? 1)
+        notes.push(note)
       }
+      const slot = { step, pass: ev.slot.pass, cycle, stepSec: duration }
+      if (graceNotes.length) onScheduledStep?.({ ...slot, atSec: time - lead, notes: graceNotes })
+      onScheduledStep?.({ ...slot, atSec: time, notes })
 
       if (g.metronome && step % stepsPerBeat === 0) {
         const isDownbeat = step % measureSteps === 0

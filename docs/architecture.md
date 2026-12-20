@@ -10,7 +10,7 @@ Snapshot of the current state. Update this when modules move, the data flow shif
 
 - `voices.ts` — voice registry. Single source of truth for what drums exist, their cell width, MIDI mapping per state, VexFlow render hints, synth dispatch keys, an optional `group: 'tom' | 'cymbal'` for the editor's bulk-collapse toggles, and an optional `brush` naming which state-bar brush paints that state (`stateForBrush` / `voicesForBrush` invert it; a snare has no "open", so the brush is a no-op there rather than an error). Includes `voiceForMidiNote()` for MIDI input mapping (registry states + `INPUT_ONLY_MIDI` for kit-side notes like snare rim).
 - `model.ts` — `Groove` shape; `Voices` type guarantees `hh`/`sn`/`kk` are present; toms and ride are optional. Also owns `repeats`, one count per measure (1..`MAX_REPEAT`), normalized by `resizeArrays` the same way the cell arrays are. Uses `voices.ts` for cycle helpers.
-- `codec.ts` — bit-packed binary, base64url-encoded for the URL fragment. v4 is registry-driven (presence bitmap over `VOICES` order, then cells in order). Flag bit 7 is `hasRepeats`; when set, 4 bits per measure follow the sticking block, so a groove that does not repeat encodes to the exact bytes it did before repeats existed. The bitmap is one byte and the registry now holds 8 voices, so it is full: a ninth voice needs a format bump, and `VOICES` order is append-only because the bitmap is positional. v3 stays read-only for legacy URLs (maps `t4`→`t3`, `cy`→`ride`).
+- `codec.ts` packs the URL using the registry's positional eight-voice bitmap. Version 4 stores two bits per cell except for the three-bit hi-hat. Version 5 widens snare and toms to three bits and is emitted only for flams. Both versions use flag bit 7 for optional four-bit repeat counts after sticking. The v3 reader still maps legacy `t4` to `t3` and `cy` to `ride`.
 - `vex-builder.ts` — turns a `Groove` into a VexFlow staff by iterating the registry. A measure with `repeats > 1` gets `|: … :|` barlines plus a hand-drawn `×N` pinned to the closing sign. Beam grouping is hardcoded for simple meters (1/4 beat group); 6/8 falls back to straight 8ths. `renderScore(..., { singleRow })` lays every measure on one horizontal row (used during playback so the chart can scroll behind a centered playhead); paused, it wraps measures onto rows for readability.
 - `playback-order.ts` — expands `repeats` into the track that actually sounds. `expandTimeline(g)` returns one slot per sounding position, each carrying the grid `step` it reads from plus its `measure` and 1-based `pass`. With every repeat at 1 it is the identity over the step range, which is why playback, the MIDI export and the score need no special case for "no repeats".
 - `presets.ts` — groove presets. Patterns are declared in beat offsets, not cells, so one definition applies at any division; `applyPreset` renders them into cell arrays for a single measure and reports how many notes the division was too coarse to hold.
@@ -87,16 +87,16 @@ Embed view reads URL but never writes back.
 
 ## Voice schema today
 
-Source of truth: `src/lib/voices.ts`. Keep this table in sync if voices change.
+The table follows `src/lib/voices.ts` and shows version 5 cell widths.
 
 | Key      | States                               | Bits | Wired in UI? | Notes                    |
 | -------- | ------------------------------------ | ---- | ------------ | ------------------------ |
 | `hh`     | 5 (off, closed, open, accent, pedal) | 3    | yes          | hi-hat                   |
-| `sn`     | 4 (off, normal, accent, ghost)       | 2    | yes          | snare                    |
+| `sn`     | 5 (off, normal, accent, ghost, flam) | 3    | yes          | snare                    |
 | `kk`     | 4 (off, normal, accent, ghost)       | 2    | yes          | kick                     |
-| `t1`     | 4 (off, normal, accent, ghost)       | 2    | yes          | high tom                 |
-| `t2`     | 4 (off, normal, accent, ghost)       | 2    | yes          | mid tom                  |
-| `t3`     | 4 (off, normal, accent, ghost)       | 2    | yes          | floor tom                |
+| `t1`     | 5 (off, normal, accent, ghost, flam) | 3    | yes          | high tom                 |
+| `t2`     | 5 (off, normal, accent, ghost, flam) | 3    | yes          | mid tom                  |
+| `t3`     | 5 (off, normal, accent, ghost, flam) | 3    | yes          | floor tom                |
 | `ride`   | 4 (off, normal, accent, ghost)       | 2    | yes          | ride cymbal              |
 | `crash`  | 3 (off, normal, accent)              | 2    | yes          | crash cymbal             |
 | sticking | 4 (-, R, L, B)                       | 2    | yes          | per step, not a voice    |

@@ -133,3 +133,26 @@ it.each([6, 16] as const)(
     wrapper.unmount()
   },
 )
+
+it('plays and grades the grace stroke before a flam without shifting the rest of the chord', async () => {
+  const { playback, wrapper } = mountPlayback()
+  const g = emptyGroove({ tempo: 120 })
+  g.voices.sn[0] = 4
+  g.voices.kk[0] = 1
+  const slots: PracticeSlot[] = []
+  playback.setOnScheduledStep((s) => slots.push(s))
+  await playback.play(g)
+  fake.callback!(10, fake.events[0][1])
+  expect(slots).toHaveLength(2)
+  expect(slots[0].atSec).toBeCloseTo(9.972)
+  expect(slots[0].notes).toEqual([{ voiceId: 'sn', midi: 38 }])
+  expect(slots[1].atSec).toBe(10)
+  expect(slots[1].notes).toEqual([
+    { voiceId: 'sn', midi: 38 },
+    { voiceId: 'kk', midi: 36 },
+  ])
+  expect(fake.trigger.mock.calls[0][1]).toBeCloseTo(9.972)
+  expect(fake.trigger.mock.calls[0][2]).toBeLessThan(fake.trigger.mock.calls[2][2])
+  playback.stop()
+  wrapper.unmount()
+})
