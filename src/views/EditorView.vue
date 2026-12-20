@@ -17,6 +17,8 @@ import { usePlayback } from '@/composables/usePlayback'
 import { useWakeLock } from '@/composables/useWakeLock'
 import { useTour } from '@/composables/useTour'
 import { DIVISIONS, hasSecondHalfContent, stepsPerMeasure } from '@/lib/model'
+import { useMidiCatch } from '@/composables/useMidiCatch'
+import MidiCatchBar from '@/components/groove/MidiCatchBar.vue'
 import { useMidiPractice } from '@/composables/useMidiPractice'
 import PracticeFeedback from '@/components/groove/PracticeFeedback.vue'
 import TopBar from '@/components/shell/TopBar.vue'
@@ -40,6 +42,7 @@ const speed = useSpeedTrainerStore()
 const { maybeAutoStart } = useTour()
 useUrlSync()
 
+const playback = usePlayback()
 const {
   isPlaying,
   currentStep,
@@ -55,11 +58,20 @@ const {
   audibleTime,
   audioBlocked,
   audioState,
-} = usePlayback()
+} = playback
+const {
+  take,
+  activeStep,
+  error: catchError,
+  start: startCatch,
+  finish: finishCatch,
+} = useMidiCatch(playback)
 const wakeLock = useWakeLock()
 watch(
   () => [groove.value.tempo, groove.value.swing],
-  () => updateRuntime(groove.value),
+  () => {
+    if (!take.value) updateRuntime(groove.value)
+  },
 )
 
 // Keep the screen awake while a groove is playing; release the moment it stops
@@ -80,6 +92,7 @@ watch(
 // The tempo it reaches is kept when playback stops, because "I got it to 140"
 // is the point of the exercise; the slider is right there to wind it back.
 watch(loopCount, (n) => {
+  if (take.value) return
   const next = speed.tempoAfterLoops(n, groove.value.tempo)
   if (next !== null) store.setTempo(next)
 })
@@ -87,8 +100,14 @@ watch(loopCount, (n) => {
 const midiPractice = useMidiPractice(audibleTime)
 setOnScheduledStep(midiPractice.addSlot)
 watch(isPlaying, (playing, wasPlaying) => {
-  if (!playing && wasPlaying) midiPractice.finish()
+  if (!playing && wasPlaying && !take.value) midiPractice.finish()
 })
+
+function onCatch() {
+  midi.closePanel()
+  midiPractice.cancel()
+  void startCatch()
+}
 
 watch(
   () => groove.value.measures,
@@ -140,7 +159,14 @@ watch(
 function onKeydown(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null
   const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)
-  if (typing) return
+  if (typing || midi.panelOpen) return
+  if (take.value) {
+    if (e.key === 'Escape' || (e.code === 'Space' && t?.tagName !== 'BUTTON')) {
+      e.preventDefault()
+      finishCatch(e.code === 'Space')
+    }
+    return
+  }
 
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault()
@@ -186,59 +212,73 @@ async function onExportPng() {
 
 <template>
   <div class="app-shell flex flex-col">
-    <TopBar @share="shareOpen = true" />
+    <TopBar v-if="!take" @share="shareOpen = true" />
 
     <main class="flex-1 px-4 py-5 space-y-4 max-w-[1200px] w-full mx-auto">
-      <div v-if="!midi.lessonMode" class="flex flex-wrap items-center gap-4 text-sm">
-        <div class="flex items-center gap-2" data-tour="division">
-          <label class="text-[10px] font-mono uppercase tracking-widest text-muted-foreground"
-            >Division</label
-          >
-          <Select
-            :model-value="groove.division"
-            :options="DIVISIONS.map((d) => ({ label: d + (d === 32 ? 'nds' : 'ths'), value: d }))"
-            @update:model-value="store.setDivision($event as typeof groove.division)"
-          />
+      <MidiCatchBar v-if="take" :take="take" :pass="loopCount + 1" @finish="finishCatch" />
+      <p v-if="catchError" role="alert" class="text-sm text-warn">{{ catchError }}</p>
+      <template v-if="!take">
+        <div v-if="!midi.lessonMode" class="flex flex-wrap items-center gap-4 text-sm">
+          <div class="flex items-center gap-2" data-tour="division">
+            <label class="text-[10px] font-mono uppercase tracking-widest text-muted-foreground"
+              >Division</label
+            >
+            <Select
+              :model-value="groove.division"
+              :options="DIVISIONS.map((d) => ({ label: d + (d === 32 ? 'nds' : 'ths'), value: d }))"
+              @update:model-value="store.setDivision($event as typeof groove.division)"
+            />
+          </div>
+          <div class="ml-auto flex items-center gap-2">
+            <label
+              for="meter"
+              class="text-[10px] font-mono uppercase tracking-widest text-muted-foreground"
+              >Time</label
+            >
+            <Select
+              id="meter"
+              aria-label="Time signature"
+              :disabled="isPlaying"
+              :model-value="groove.timeSig[0]"
+              :options="[
+                { label: '4/4', value: 4 },
+                { label: '8/4', value: 8 },
+              ]"
+              @update:model-value="onMeterChange"
+            />
+          </div>
         </div>
-        <div class="ml-auto flex items-center gap-2">
-          <label
-            for="meter"
-            class="text-[10px] font-mono uppercase tracking-widest text-muted-foreground"
-            >Time</label
-          >
-          <Select
-            id="meter"
-            aria-label="Time signature"
-            :disabled="isPlaying"
-            :model-value="groove.timeSig[0]"
-            :options="[
-              { label: '4/4', value: 4 },
-              { label: '8/4', value: 8 },
-            ]"
-            @update:model-value="onMeterChange"
-          />
-        </div>
-      </div>
 
-      <!-- Lesson mode: standing at a kit with a teacher talking. The staff and
+        <!-- Lesson mode: standing at a kit with a teacher talking. The staff and
            the practice tools are for studying afterwards, not for catching a
            bar as it is dictated, so they step aside and the grid gets the room. -->
-      <div v-if="!midi.lessonMode" class="relative" data-tour="score">
-        <Score
-          ref="scoreRef"
-          :active-step="currentStep"
-          :active-pass="currentPass"
-          :is-playing="isPlaying"
-        />
-        <PracticeClock />
-      </div>
-      <PracticeFeedback v-if="!midi.lessonMode" :is-playing="isPlaying" />
-      <Transport v-if="!midi.lessonMode" :is-playing="isPlaying" @play="onPlay" @stop="onStop" />
-      <GrooveGrid :active-step="currentStep" :active-pass="currentPass" :is-playing="isPlaying" />
-      <StateBar :is-playing="isPlaying" @play="onPlay" @stop="onStop" />
+        <div v-if="!midi.lessonMode" class="relative" data-tour="score">
+          <Score
+            ref="scoreRef"
+            :active-step="currentStep"
+            :active-pass="currentPass"
+            :is-playing="isPlaying"
+          />
+          <PracticeClock />
+        </div>
+        <PracticeFeedback v-if="!midi.lessonMode" :is-playing="isPlaying" />
+        <Transport v-if="!midi.lessonMode" :is-playing="isPlaying" @play="onPlay" @stop="onStop" />
+      </template>
+      <GrooveGrid
+        :active-step="activeStep"
+        :active-pass="currentPass"
+        :is-playing="isPlaying || !!take"
+        :take="take"
+      />
+      <StateBar v-if="!take" :is-playing="isPlaying" @play="onPlay" @stop="onStop" />
     </main>
 
-    <MidiPanel @export-midi="onExportMidi" @export-png="onExportPng" />
+    <MidiPanel
+      :is-playing="isPlaying"
+      @catch-midi="onCatch"
+      @export-midi="onExportMidi"
+      @export-png="onExportPng"
+    />
 
     <ShareDialog v-model:open="shareOpen" />
 

@@ -4,6 +4,16 @@ Running journal. Newest entry on top. Append a dated entry whenever a meaningful
 
 ---
 
+## 2026-12-19 - Flams, measure removal and MIDI Catch
+
+Added a flam brush for snare and toms with a quieter grace stroke, score notation, MIDI export and practice timing. Only grooves containing flams use the wider v5 URL format. Removing the selected measure preserves neighboring voices, sticking and repeat counts. A populated measure requires confirmation.
+
+[MIDI Catch](specs/midi-catch.md) loops the selected bar with a metronome. It uses the audible clock, counts one hit per pad and cell per pass, and previews three opacity levels. Keeping a take fills only empty cells in one undo step. Disconnection keeps captured notes. Cancel discards them.
+
+Local tests include simulated MIDI, repeat boundaries, cancellation, disconnection and URL compatibility. The remaining hardware check is latency and feel on a physical kit. No deployment or merge.
+
+---
+
 ## 2026-12-19 - Eight-beat measures
 
 Added an editor choice between 4/4 and 8/4. The division still counts cells per whole note. Each 8/4 bar keeps its own repeat count, shows eight numbered beats and plays for eight quarters. Switching to 8/4 pads each bar with silence. Applying a preset fills both halves. The editor asks before shortening occupied bars and supports undo. See [Eight-beat measures](specs/eight-beat-measures.md).

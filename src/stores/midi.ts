@@ -139,6 +139,11 @@ export const useMidiStore = defineStore('midi', () => {
       const input = inputs[0]
       deviceName.value = input.name ?? 'MIDI device'
       const handler = (ev: Event) => onMessage(ev as MIDIMessageEvent)
+      const onStateChange = () => {
+        if (input.state === 'disconnected') disconnect()
+      }
+      input.addEventListener('statechange', onStateChange)
+      cleanups.push(() => input.removeEventListener('statechange', onStateChange))
       input.addEventListener('midimessage', handler)
       cleanups.push(() => input.removeEventListener('midimessage', handler))
       connected.value = true

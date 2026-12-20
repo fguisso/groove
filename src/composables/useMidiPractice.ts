@@ -35,7 +35,7 @@ export function useMidiPractice(clock: (eventMs?: number) => number) {
   }
 
   function finish(atSec = clock()) {
-    if (stopAt != null) return
+    if (!session || stopAt != null) return
     // Keep receiving queued events and the final note's timing window after Stop.
     session?.finishAt(atSec)
     stopAt = atSec + 0.35
@@ -54,5 +54,5 @@ export function useMidiPractice(clock: (eventMs?: number) => number) {
     { flush: 'sync' },
   )
   onBeforeUnmount(cancel)
-  return { start, addSlot, finish }
+  return { start, addSlot, finish, cancel }
 }

@@ -192,6 +192,8 @@ export interface PlayOptions {
   // is exposed via `practiceTimerVal` so the UI can render numbers without
   // any metronome click - pure visual review time.
   practicePauseSec?: number
+  // A capture runs a silent drum track and anchors input to the first audible click.
+  onCaptureStart?: (atSec: number) => void
 }
 
 export function usePlayback() {
@@ -392,10 +394,12 @@ export function usePlayback() {
   }
 
   let lastIndexDrawn = -1
+  let generation = 0
 
   async function play(g: Groove, opts: PlayOptions = {}) {
     // FIRST, and before any await: the gesture's activation dies the moment we
     // yield, and iOS will not unlock audio afterwards.
+    const run = ++generation
     unlockAudioSync()
 
     await Tone.start()
@@ -407,6 +411,7 @@ export function usePlayback() {
       await Tone.start()
       await resumeAudio()
     }
+    if (run !== generation) return
     audioBlocked.value = !audioRunning()
     const p = ensurePlayers()
     stopInternal()
@@ -420,7 +425,7 @@ export function usePlayback() {
     // `slot.step` still points back at the one set of cells the editor holds.
     const slots = expandTimeline(g)
     const n = slots.length
-    const stepDur = subdivision(g)
+    const stepDur = opts.onCaptureStart && g.division === 6 ? '4t' : subdivision(g)
     const beatsPerMeasure = g.timeSig[0]
     const measureSteps = stepsPerMeasure(g)
     const stepsPerBeat = measureSteps / beatsPerMeasure
@@ -452,7 +457,7 @@ export function usePlayback() {
       events.push([countInLen + stepSec * i + '', { kind: 'step', index: i, slot: slots[i] }])
     }
     // Quarter-note triplets put every other click between two cells.
-    if (isEightFour(g) && g.division === 6) {
+    if ((isEightFour(g) || opts.onCaptureStart) && g.division === 6) {
       for (let i = 1; i < n / stepsPerBeat; i += 2) {
         events.push([countInLen + beatSec * i + '', { kind: 'click' }])
       }
@@ -469,6 +474,7 @@ export function usePlayback() {
 
     let cycle = 0
     const newPart = new Tone.Part((time, ev: Ev) => {
+      if (run !== generation) return
       if (ev.kind === 'click') {
         if (g.metronome) p.click(time, 0.55)
         return
@@ -477,6 +483,7 @@ export function usePlayback() {
       if (ev.kind === 'count') {
         p.click(time, ev.beat === 1 ? 1 : 0.6)
         Tone.getDraw().schedule(() => {
+          if (run !== generation) return
           countInBeat.value = ev.beat
           practiceTimerVal.value = 0
           currentStep.value = -1
@@ -487,6 +494,7 @@ export function usePlayback() {
 
       if (ev.kind === 'timer') {
         Tone.getDraw().schedule(() => {
+          if (run !== generation) return
           practiceTimerVal.value = ev.secLeft
           countInBeat.value = 0
           currentStep.value = -1
@@ -497,6 +505,7 @@ export function usePlayback() {
 
       if (ev.kind === 'end') {
         Tone.getDraw().schedule(() => {
+          if (run !== generation) return
           stop()
           onEnded?.(time)
         }, time)
@@ -505,28 +514,32 @@ export function usePlayback() {
 
       const step = ev.slot.step
       if (ev.index === 0) cycle++
-      const duration = Tone.Time(stepDur).toSeconds()
-      const lead = flamLead(duration)
-      const notes: PracticeSlot['notes'] = []
-      const graceNotes: PracticeSlot['notes'] = []
-      for (const voice of VOICES) {
-        const state = g.voices[voice.id]?.[step] ?? 0
-        const def = voice.states[state]
-        if (!state || def?.midi == null) continue
-        const synthKey = effectiveSynthKey(voice.id, state)
-        const trigger = synthKey && p[synthKey as SynthKey]
-        if (!trigger) continue
-        const note = { voiceId: voice.id, midi: def.midi }
-        if (def.brush === 'flam') {
-          trigger(time - lead, FLAM_VELOCITY)
-          graceNotes.push(note)
+      if (opts.onCaptureStart) {
+        if (cycle === 1 && ev.index === 0) opts.onCaptureStart(time)
+      } else {
+        const duration = Tone.Time(stepDur).toSeconds()
+        const lead = flamLead(duration)
+        const notes: PracticeSlot['notes'] = []
+        const graceNotes: PracticeSlot['notes'] = []
+        for (const voice of VOICES) {
+          const state = g.voices[voice.id]?.[step] ?? 0
+          const def = voice.states[state]
+          if (!state || def?.midi == null) continue
+          const synthKey = effectiveSynthKey(voice.id, state)
+          const trigger = synthKey && p[synthKey as SynthKey]
+          if (!trigger) continue
+          const note = { voiceId: voice.id, midi: def.midi }
+          if (def.brush === 'flam') {
+            trigger(time - lead, FLAM_VELOCITY)
+            graceNotes.push(note)
+          }
+          trigger(time, def.velocity ?? 1)
+          notes.push(note)
         }
-        trigger(time, def.velocity ?? 1)
-        notes.push(note)
+        const slot = { step, pass: ev.slot.pass, cycle, stepSec: duration }
+        if (graceNotes.length) onScheduledStep?.({ ...slot, atSec: time - lead, notes: graceNotes })
+        onScheduledStep?.({ ...slot, atSec: time, notes })
       }
-      const slot = { step, pass: ev.slot.pass, cycle, stepSec: duration }
-      if (graceNotes.length) onScheduledStep?.({ ...slot, atSec: time - lead, notes: graceNotes })
-      onScheduledStep?.({ ...slot, atSec: time, notes })
 
       if (g.metronome && step % stepsPerBeat === 0) {
         const isDownbeat = step % measureSteps === 0
@@ -534,6 +547,7 @@ export function usePlayback() {
       }
 
       Tone.getDraw().schedule(() => {
+        if (run !== generation) return
         // Wrapping back to the top of the expanded track having already played
         // past it means the Part restarted, which is one completed loop. This
         // watches the expanded index, not the grid step: a repeated bar brings
@@ -568,6 +582,7 @@ export function usePlayback() {
   }
 
   function stop() {
+    generation++
     stopInternal()
     isPlaying.value = false
     currentStep.value = -1

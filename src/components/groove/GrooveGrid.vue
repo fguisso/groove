@@ -6,11 +6,17 @@ import { useMidiStore, type LiveMarkerGrade } from '@/stores/midi'
 import { VOICE_BY_ID, stateForBrush, type VoiceId } from '@/lib/voices'
 import { repeatFor } from '@/lib/playback-order'
 import { isEightFour, stepsPerMeasure as measureSize, type Sticking } from '@/lib/model'
+import type { MidiTake } from '@/lib/midi-catch'
 import NoteCell from './NoteCell.vue'
 import MeasureTabs from './MeasureTabs.vue'
 import PresetPicker from './PresetPicker.vue'
 
-const props = defineProps<{ activeStep?: number; isPlaying?: boolean; activePass?: number }>()
+const props = defineProps<{
+  activeStep?: number
+  isPlaying?: boolean
+  activePass?: number
+  take?: MidiTake | null
+}>()
 const store = useGrooveStore()
 const { groove, selectedMeasure, brush } = storeToRefs(store)
 const midi = useMidiStore()
@@ -18,11 +24,15 @@ const midi = useMidiStore()
 const stepsPerMeasure = computed(() => measureSize(groove.value))
 const perBeat = computed(() => stepsPerMeasure.value / groove.value.timeSig[0])
 const eightBeats = computed(() => isEightFour(groove.value))
+const highlightedBeat = computed(() => {
+  if (!props.take || props.activeStep == null) return 1
+  return Math.floor((props.activeStep - props.take.offset) / perBeat.value) + 1
+})
 
 // In single mode (paused) only the selected measure is rendered. In stack
 // mode (playing) every measure is rendered as its own block, vertically.
 const visibleMeasures = computed(() =>
-  props.isPlaying
+  props.isPlaying && !props.take
     ? Array.from({ length: groove.value.measures }, (_, i) => i)
     : [selectedMeasure.value],
 )
@@ -44,6 +54,7 @@ function globalIdx(measure: number, localIdx: number) {
 const VISIBLE_LANES: VoiceId[] = ['hh', 'crash', 'ride', 't1', 't2', 't3', 'sn', 'kk']
 const lanes = computed(() =>
   VISIBLE_LANES.filter((id) => {
+    if (props.take) return true
     const v = VOICE_BY_ID[id]
     if (v.group === 'tom' && !midi.showToms) return false
     if (v.group === 'cymbal' && !midi.showCymbals) return false
@@ -68,7 +79,7 @@ let strokeLastStep = -1
 const panning = computed(() => brush.value.kind === 'pan')
 
 function laneInert(voice: VoiceId): boolean {
-  if (brush.value.kind === 'pan') return false
+  if (props.take || brush.value.kind === 'pan') return false
   if (brush.value.kind === 'sticking') return true
   if (brush.value.kind === 'erase') return false
   return stateForBrush(voice, brush.value.value) === null
@@ -346,7 +357,7 @@ watch([() => stepsPerMeasure.value, () => props.isPlaying, lanes], () => nextTic
           ]"
         >
           <div
-            v-if="props.isPlaying"
+            v-if="props.isPlaying && !props.take"
             class="px-3 pt-2 text-[10px] font-mono uppercase tracking-widest"
             :class="m === activeMeasure ? 'text-primary' : 'text-muted-foreground'"
           >
@@ -366,14 +377,15 @@ watch([() => stepsPerMeasure.value, () => props.isPlaying, lanes], () => nextTic
 
           <div class="note-grid p-3" :class="!showSticking && 'pt-2'" :style="gridStyle">
             <div
-              v-if="eightBeats"
-              class="beat-ruler grid grid-cols-8 gap-1 font-mono text-xs tabular text-muted-foreground"
+              v-if="eightBeats || props.take"
+              class="beat-ruler grid gap-1 font-mono text-xs tabular text-muted-foreground"
+              :class="eightBeats ? 'grid-cols-8' : 'grid-cols-4'"
             >
               <span
-                v-for="beat in 8"
+                v-for="beat in groove.timeSig[0]"
                 :key="beat"
                 class="border-b pb-1 text-center"
-                :class="beat === 1 ? 'text-primary border-primary' : 'border-border'"
+                :class="beat === highlightedBeat ? 'text-primary border-primary' : 'border-border'"
                 >{{ beat }}</span
               >
             </div>
@@ -431,7 +443,8 @@ watch([() => stepsPerMeasure.value, () => props.isPlaying, lanes], () => nextTic
                 :beat-start="i3 - 1 > 0 && isBeat(i3 - 1)"
                 :active="isActive(m, i3 - 1)"
                 :live-hit="liveHitFor(v.key, m, i3 - 1)"
-                :live-marker="liveMarkerFor(v.key, m, i3 - 1)"
+                :caught="props.take?.notes.get(`${v.key}-${globalIdx(m, i3 - 1)}`)"
+                :live-marker="props.take ? undefined : liveMarkerFor(v.key, m, i3 - 1)"
                 @pointerdown="onNotePointerDown(v.key, globalIdx(m, i3 - 1))"
                 @click="onNoteClick($event, v.key, globalIdx(m, i3 - 1))"
               />
@@ -444,7 +457,7 @@ watch([() => stepsPerMeasure.value, () => props.isPlaying, lanes], () => nextTic
       <div v-show="!atEnd" class="scroll-edge scroll-edge--right" aria-hidden="true" />
     </div>
 
-    <p class="border-t bg-muted/30 px-3 py-2 text-[10px] text-muted-foreground">
+    <p v-if="!props.take" class="border-t bg-muted/30 px-3 py-2 text-[10px] text-muted-foreground">
       Pick a brush below, then tap a cell to paint it and tap again to clear. Drag along a lane to
       fill a run. Hi-hat: <span class="font-mono text-foreground">x</span> closed,
       <span class="font-mono text-foreground">o</span> open,

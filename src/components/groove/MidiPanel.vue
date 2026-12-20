@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { Download, Image as ImageIcon, X } from 'lucide-vue-next'
+import { CircleDot, Download, Image as ImageIcon, X } from 'lucide-vue-next'
 import { useMidiStore } from '@/stores/midi'
 import { VOICE_BY_ID } from '@/lib/voices'
 
@@ -9,7 +9,10 @@ const midi = useMidiStore()
 const { supported, connected, panelOpen, error, deviceName, lastHit, latencyMs, toleranceMs } =
   storeToRefs(midi)
 
+defineProps<{ isPlaying: boolean }>()
+
 defineEmits<{
+  (e: 'catchMidi'): void
   (e: 'exportMidi'): void
   (e: 'exportPng'): void
 }>()
@@ -123,6 +126,22 @@ const lastTimingMs = computed(() => lastResult.value?.deltaMs ?? null)
             every repetition and stay until the next Play.
           </p>
         </div>
+        <button
+          type="button"
+          class="touch-target inline-flex w-full items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="!supported || isPlaying"
+          @click="$emit('catchMidi')"
+        >
+          <CircleDot class="h-3.5 w-3.5 text-primary" />
+          MIDI Catch
+        </button>
+        <p v-if="supported" class="text-[11px] leading-snug text-muted-foreground">
+          {{
+            isPlaying
+              ? 'Stop playback to start MIDI Catch.'
+              : 'Loop the selected measure with a metronome and capture your pad hits.'
+          }}
+        </p>
       </section>
 
       <!-- MIDI tuning -->

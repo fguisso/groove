@@ -156,3 +156,22 @@ it('plays and grades the grace stroke before a flam without shifting the rest of
   playback.stop()
   wrapper.unmount()
 })
+
+it('anchors a capture to the audible click once, without grading, drum playback or stale events', async () => {
+  const { playback, wrapper } = mountPlayback()
+  const anchor = vi.fn()
+  const grader = vi.fn()
+  playback.setOnScheduledStep(grader)
+  const g = emptyGroove({ metronome: true })
+  g.voices.kk[0] = 1
+  await playback.play(g, { onCaptureStart: anchor })
+  const downbeat = fake.events[0][1]
+  fake.callback!(10, downbeat)
+  fake.callback!(12, downbeat)
+  playback.stop()
+  fake.callback!(14, downbeat)
+  expect(anchor.mock.calls).toEqual([[10]])
+  expect(grader).not.toHaveBeenCalled()
+  expect(fake.trigger.mock.calls.map(([note]) => note)).toEqual(['C6', 'C6'])
+  wrapper.unmount()
+})

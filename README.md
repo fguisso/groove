@@ -14,6 +14,8 @@ It also sparked my curiosity about the stack behind music software on the web: h
 
 **Compact playback controls.** Play/Stop, tempo, Loop and Metro stay visible. More reveals Follow, Swing, count-in, speed training, pause and timer settings; Less folds them away without resetting values. The disclosure starts collapsed on desktop and smaller screens.
 
+**MIDI Catch.** Select a measure and choose Settings > MIDI device > MIDI Catch. Allow MIDI access if prompted. The click loops that measure at the current tempo on a straight grid. Play your pads and watch notes snap to the nearest subdivision. Each new note gets brighter as you repeat it, reaching full opacity after three passes. Stop & keep saves even single hits, leaving existing notes untouched. Cancel discards the take. You can undo a saved take in one step.
+
 **Flams.** Choose Flam in the brush bar, then tap a snare or tom cell. A small slashed grace note precedes the main stroke on the staff. Both hits are included in playback and MIDI export.
 
 **Remove a measure.** Select the measure, then press the minus button next to the add button. The editor asks before removing notes, sticking or repeat settings and keeps at least one measure. Undo restores the deleted bar.

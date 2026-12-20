@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { cn } from '@/lib/utils'
 import { VOICE_BY_ID, type VoiceId } from '@/lib/voices'
 import type { LiveMarkerGrade } from '@/stores/midi'
+import { FULL_STRENGTH, type CaughtNote } from '@/lib/midi-catch'
 import { GRADE_LABELS } from '@/lib/midi-practice'
 
 const props = defineProps<{
@@ -15,6 +16,7 @@ const props = defineProps<{
   beatStart?: boolean
   label?: string
   liveHit?: boolean
+  caught?: CaughtNote
   liveMarker?: LiveMarkerGrade
   // The active brush cannot paint this lane (a sticking brush over a note lane,
   // or "open" over a snare). Dimmed and non-interactive so a tap that would do
@@ -22,24 +24,30 @@ const props = defineProps<{
   inertLane?: boolean
 }>()
 
+const cellValue = computed(() => props.caught?.state ?? props.value)
 const symbol = computed(() => {
   if (props.kind === 'sticking') return props.label ?? ''
   if (props.voiceId) {
-    return VOICE_BY_ID[props.voiceId].states[props.value]?.symbol ?? ''
+    return VOICE_BY_ID[props.voiceId].states[cellValue.value]?.symbol ?? ''
   }
   if (props.kind === 'hat') {
-    return ({ 0: '', 1: 'x', 2: 'o', 3: 'X', 4: 'f' } as Record<number, string>)[props.value] ?? ''
+    return (
+      ({ 0: '', 1: 'x', 2: 'o', 3: 'X', 4: 'f' } as Record<number, string>)[cellValue.value] ?? ''
+    )
   }
-  return ({ 0: '', 1: '●', 2: '◆', 3: '○' } as Record<number, string>)[props.value] ?? ''
+  return ({ 0: '', 1: '●', 2: '◆', 3: '○' } as Record<number, string>)[cellValue.value] ?? ''
 })
 
-const filled = computed(() => props.value !== 0 && props.kind !== 'sticking')
+const filled = computed(() => cellValue.value !== 0 && props.kind !== 'sticking')
 const accent = computed(() => {
   if (props.kind === 'sticking') return false
   if (props.voiceId) {
-    return !!VOICE_BY_ID[props.voiceId].states[props.value]?.articulation
+    return !!VOICE_BY_ID[props.voiceId].states[cellValue.value]?.articulation
   }
-  return (props.kind === 'hat' && props.value === 3) || (props.kind === 'note' && props.value === 2)
+  return (
+    (props.kind === 'hat' && cellValue.value === 3) ||
+    (props.kind === 'note' && cellValue.value === 2)
+  )
 })
 
 const liveMarkerClass = computed(() => {
@@ -68,7 +76,14 @@ const liveMarkerClass = computed(() => {
   <button
     type="button"
     :disabled="inertLane"
-    :title="liveMarker ? GRADE_LABELS[liveMarker] : undefined"
+    :style="caught ? { opacity: caught.strength / FULL_STRENGTH } : undefined"
+    :title="
+      caught
+        ? `MIDI Catch · ${caught.strength}/${FULL_STRENGTH}`
+        : liveMarker
+          ? GRADE_LABELS[liveMarker]
+          : undefined
+    "
     :class="
       cn(
         'led-cell h-9 w-full select-none text-[11px] font-mono font-semibold',
