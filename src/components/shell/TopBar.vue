@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { Github, Share2, Trash2, Settings, HelpCircle, GraduationCap } from 'lucide-vue-next'
+import { version } from '../../../package.json'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import GrooveLogo from '@/components/shell/GrooveLogo.vue'
@@ -12,6 +13,7 @@ defineEmits<{
   (e: 'share'): void
 }>()
 
+const displayVersion = version.split('.').slice(0, 2).join('.')
 const { startTour } = useTour()
 
 const store = useGrooveStore()
@@ -41,7 +43,7 @@ function onClear() {
       <span
         class="hidden sm:inline text-[10px] font-mono uppercase tracking-widest text-muted-foreground border border-border rounded px-1.5 py-0.5"
       >
-        v0.2
+        v{{ displayVersion }}
       </span>
     </a>
 

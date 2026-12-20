@@ -4,6 +4,12 @@ Running journal. Newest entry on top. Append a dated entry whenever a meaningful
 
 ---
 
+## 2026-12-19 - Groove v0.3.0
+
+Updated the package and lockfile to 0.3.0. The toolbar now reads the major and minor version from the package so the v0.3 label stays in sync with future updates.
+
+---
+
 ## 2026-12-19 - Flams, measure removal and MIDI Catch
 
 Added a flam brush for snare and toms with a quieter grace stroke, score notation, MIDI export and practice timing. Only grooves containing flams use the wider v5 URL format. Removing the selected measure preserves neighboring voices, sticking and repeat counts. A populated measure requires confirmation.
