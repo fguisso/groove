@@ -1,6 +1,6 @@
 # Groove — agent orientation
 
-Frontend-only drum-groove editor. Click cells to build a beat, hear it through Tone.js synths, read it on a percussion staff via VexFlow, share it as a hash-encoded URL.
+Frontend-only drum-groove editor. Click cells to build a beat, hear an acoustic kit scheduled by Tone.js, read it on a percussion staff via VexFlow, share it as a hash-encoded URL.
 
 ## Read first, every session
 

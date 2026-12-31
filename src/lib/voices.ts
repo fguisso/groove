@@ -1,10 +1,5 @@
-// Voice registry. Single source of truth for what drums exist, how they
-// encode in the wire format, what MIDI notes they emit, what synth makes
-// their sound, and how they render on the staff.
-//
-// Adding a voice is editing this file plus, if its sound is genuinely new,
-// adding the synth in `usePlayback.ts`. Everything else (codec, score,
-// MIDI export) reads from here.
+// The registry defines wire order, MIDI mapping, acoustic sample names and staff notation.
+// Keep the sample files in public/sounds/big-rusty in sync with the supported brushes.
 
 export type VoiceId = 'hh' | 'sn' | 'kk' | 't1' | 't2' | 't3' | 'ride' | 'crash'
 export type VoiceKind = 'hat' | 'note'
@@ -16,7 +11,7 @@ export type VoiceGroup = 'tom' | 'cymbal'
 export type BrushState = 'normal' | 'accent' | 'ghost' | 'open' | 'pedal' | 'flam'
 
 export interface VoiceState {
-  // index 0 in `Voice.states` is "off" — empty object.
+  // Index 0 in Voice.states is off (empty object).
   // Active states declare:
   midi?: number // GM drum note number for MIDI export and (later) input
   velocity?: number // 0..1 velocity for both audio and MIDI
@@ -24,7 +19,6 @@ export interface VoiceState {
   vexKey?: string // overrides the voice's default VexFlow key
   articulation?: string // VexFlow articulation type, e.g. 'a>' for accent
   annotation?: string // VexFlow annotation text, e.g. 'o' for open hat
-  synthKey?: string // overrides the voice's default synth key
   brush?: BrushState // which state-bar brush paints this state
 }
 
@@ -34,7 +28,7 @@ export interface Voice {
   kind: VoiceKind
   bitsPerCell: number
   vexKey: string // default VexFlow key when state has no override
-  defaultSynthKey: string // default synth key in usePlayback's synth bank
+  sample: string
   states: readonly VoiceState[]
   group?: VoiceGroup // editor-only: lets the Settings drawer collapse lane families
 }
@@ -50,18 +44,17 @@ export const VOICES: readonly Voice[] = [
     kind: 'hat',
     bitsPerCell: 3,
     vexKey: 'g/5/x2',
-    defaultSynthKey: 'hh',
+    sample: 'hat',
     states: [
       {},
       { midi: 42, velocity: 0.8, symbol: 'x', brush: 'normal' },
-      { midi: 46, velocity: 0.9, symbol: 'o', annotation: 'o', synthKey: 'hho', brush: 'open' },
+      { midi: 46, velocity: 0.9, symbol: 'o', annotation: 'o', brush: 'open' },
       { midi: 42, velocity: 1, symbol: 'X', articulation: 'a>', brush: 'accent' },
       {
         midi: 44,
         velocity: 0.9,
         symbol: 'f',
         vexKey: 'f/4/x2',
-        synthKey: 'hhp',
         brush: 'pedal',
       },
     ],
@@ -72,7 +65,7 @@ export const VOICES: readonly Voice[] = [
     kind: 'note',
     bitsPerCell: 3,
     vexKey: 'c/5',
-    defaultSynthKey: 'sn',
+    sample: 'snare',
     states: [
       {},
       { midi: 38, velocity: 0.85, symbol: '●', brush: 'normal' },
@@ -87,7 +80,7 @@ export const VOICES: readonly Voice[] = [
     kind: 'note',
     bitsPerCell: 2,
     vexKey: 'f/4',
-    defaultSynthKey: 'kk',
+    sample: 'kick',
     states: [
       {},
       { midi: 36, velocity: 0.9, symbol: '●', brush: 'normal' },
@@ -101,7 +94,7 @@ export const VOICES: readonly Voice[] = [
     kind: 'note',
     bitsPerCell: 3,
     vexKey: 'e/5',
-    defaultSynthKey: 't1',
+    sample: 'tom1',
     group: 'tom',
     states: [
       {},
@@ -117,7 +110,7 @@ export const VOICES: readonly Voice[] = [
     kind: 'note',
     bitsPerCell: 3,
     vexKey: 'd/5',
-    defaultSynthKey: 't2',
+    sample: 'tom2',
     group: 'tom',
     states: [
       {},
@@ -133,7 +126,7 @@ export const VOICES: readonly Voice[] = [
     kind: 'note',
     bitsPerCell: 3,
     vexKey: 'a/4',
-    defaultSynthKey: 't3',
+    sample: 'floor',
     group: 'tom',
     states: [
       {},
@@ -149,7 +142,7 @@ export const VOICES: readonly Voice[] = [
     kind: 'note',
     bitsPerCell: 2,
     vexKey: 'f/5/x2',
-    defaultSynthKey: 'ride',
+    sample: 'ride',
     group: 'cymbal',
     states: [
       {},
@@ -166,7 +159,7 @@ export const VOICES: readonly Voice[] = [
     // First ledger line above the staff, one position above the hi-hat, which
     // is where a drum chart puts a crash.
     vexKey: 'a/5/x2',
-    defaultSynthKey: 'crash',
+    sample: 'crash',
     group: 'cymbal',
     states: [
       {},
@@ -213,13 +206,6 @@ export function stateForBrush(voiceId: VoiceId, brush: BrushState): number | nul
 
 export function voicesForBrush(brush: BrushState): VoiceId[] {
   return VOICE_IDS.filter((id) => stateForBrush(id, brush) !== null)
-}
-
-export function effectiveSynthKey(voiceId: VoiceId, state: number): string | null {
-  const v = VOICE_BY_ID[voiceId]
-  const s = v.states[state]
-  if (!s) return null
-  return s.synthKey ?? v.defaultSynthKey
 }
 
 // Extra GM input mappings beyond what the registry's states declare. The

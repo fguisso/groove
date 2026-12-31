@@ -39,6 +39,9 @@ useUrlSync({ writeBack: false })
 
 const {
   isPlaying,
+  isLoading,
+  kitError,
+  audioBlocked,
   currentStep,
   currentPass,
   countInBeat,
@@ -65,8 +68,8 @@ watch(isPlaying, (playing) => {
   else wakeLock.release()
 })
 
-function onPlay() {
-  play(groove.value)
+async function onPlay() {
+  if (!(await play(groove.value))) return
   if (practiceTimer.enabled && groove.value.loop) practiceTimer.start()
 }
 function onStop() {
@@ -102,6 +105,9 @@ onBeforeUnmount(() => {
   practiceTimer.stop()
 })
 
+watch(groove, () => {
+  if (isPlaying.value || isLoading.value) onStop()
+})
 watch(groove, postHeight, { deep: true })
 </script>
 
@@ -134,12 +140,19 @@ watch(groove, postHeight, { deep: true })
     </div>
     <Transport
       embedded
-      :is-playing="isPlaying"
+      :is-playing="isPlaying || isLoading"
       :read-only="readOnly"
       @play="onPlay"
       @stop="onStop"
     />
 
+    <p v-if="isLoading" role="status" class="text-sm text-muted-foreground">
+      Loading drum sounds...
+    </p>
+    <p v-if="kitError" role="alert" class="text-sm text-warn">{{ kitError }}</p>
+    <p v-if="audioBlocked" role="alert" class="text-sm text-warn">
+      Audio blocked. Check browser audio and press Play again.
+    </p>
     <Transition name="count-fade">
       <div
         v-if="countInBeat > 0"

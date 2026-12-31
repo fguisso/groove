@@ -100,11 +100,11 @@ function setupCapture() {
   const player = {
     isPlaying,
     currentStep: ref(-1),
-    audioBlocked: ref(false),
     audibleTime: (atMs = 0) => atMs / 1000,
     play: vi.fn(async (_g: Groove, opts?: PlayOptions) => {
       isPlaying.value = true
       opts?.onCaptureStart?.(10)
+      return true
     }),
     stop: vi.fn(() => {
       isPlaying.value = false
@@ -212,6 +212,16 @@ describe('MIDI Catch session', () => {
     await nextTick()
     expect(player.stop).toHaveBeenCalledOnce()
     expect(store.groove).toEqual(emptyGroove())
+    wrapper.unmount()
+  })
+
+  it('clears the take if the audio context cannot start', async () => {
+    const { player, capture, wrapper } = setupCapture()
+    player.play.mockResolvedValueOnce(false)
+    await capture.start()
+    expect(capture.take.value).toBeNull()
+    expect(capture.error.value).toContain('metronome')
+    expect(player.stop).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 

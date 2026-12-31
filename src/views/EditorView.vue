@@ -6,7 +6,7 @@
   SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useGrooveStore } from '@/stores/groove'
 import { useMidiStore } from '@/stores/midi'
@@ -45,6 +45,8 @@ useUrlSync()
 const playback = usePlayback()
 const {
   isPlaying,
+  isLoading,
+  kitError,
   currentStep,
   currentPass,
   countInBeat,
@@ -59,6 +61,7 @@ const {
   audioBlocked,
   audioState,
 } = playback
+const busy = computed(() => isPlaying.value || isLoading.value)
 const {
   take,
   activeStep,
@@ -114,11 +117,12 @@ watch(
   () => midi.clearMarkers(),
 )
 
-function onPlay() {
-  midiPractice.start()
-  play(groove.value, {
+async function onPlay() {
+  const started = await play(groove.value, {
     practicePauseSec: midi.practiceMode ? midi.practiceTimerSec : 0,
   })
+  if (!started) return
+  midiPractice.start()
   if (practiceTimer.enabled && groove.value.loop) practiceTimer.start()
 }
 function onStop() {
@@ -147,13 +151,10 @@ function onMeterChange(beats: number) {
   store.setMeter(beats)
 }
 
-// Undo and navigation can also change the meter after playback was scheduled.
-watch(
-  () => groove.value.timeSig[0],
-  () => {
-    if (isPlaying.value) onStop()
-  },
-)
+// Undo and navigation can replace the track while its samples are loading.
+watch(groove, () => {
+  if (busy.value && !take.value) onStop()
+})
 
 // Global shortcuts: Space toggles play/pause, Cmd/Ctrl+Z undoes.
 function onKeydown(e: KeyboardEvent) {
@@ -176,7 +177,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   if (e.code !== 'Space') return
   e.preventDefault()
-  if (isPlaying.value) onStop()
+  if (busy.value) onStop()
   else onPlay()
 }
 onMounted(() => {
@@ -238,7 +239,7 @@ async function onExportPng() {
             <Select
               id="meter"
               aria-label="Time signature"
-              :disabled="isPlaying"
+              :disabled="busy"
               :model-value="groove.timeSig[0]"
               :options="[
                 { label: '4/4', value: 4 },
@@ -262,19 +263,23 @@ async function onExportPng() {
           <PracticeClock />
         </div>
         <PracticeFeedback v-if="!midi.lessonMode" :is-playing="isPlaying" />
-        <Transport v-if="!midi.lessonMode" :is-playing="isPlaying" @play="onPlay" @stop="onStop" />
+        <Transport v-if="!midi.lessonMode" :is-playing="busy" @play="onPlay" @stop="onStop" />
+        <p v-if="isLoading" role="status" class="text-sm text-muted-foreground">
+          Loading drum sounds...
+        </p>
+        <p v-if="kitError" role="alert" class="text-sm text-warn">{{ kitError }}</p>
       </template>
       <GrooveGrid
         :active-step="activeStep"
         :active-pass="currentPass"
-        :is-playing="isPlaying || !!take"
+        :is-playing="busy || !!take"
         :take="take"
       />
-      <StateBar v-if="!take" :is-playing="isPlaying" @play="onPlay" @stop="onStop" />
+      <StateBar v-if="!take" :is-playing="busy" @play="onPlay" @stop="onStop" />
     </main>
 
     <MidiPanel
-      :is-playing="isPlaying"
+      :is-playing="busy"
       @catch-midi="onCatch"
       @export-midi="onExportMidi"
       @export-png="onExportPng"

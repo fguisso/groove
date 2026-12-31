@@ -1,6 +1,6 @@
 # groove
 
-A drum groove editor and score renderer for the web. Click cells to build a beat, hear it through a synthesized kit, read it on a percussion staff, and share it as a URL short enough to paste anywhere. Frontend only. The whole groove lives in the link.
+A drum groove editor and score renderer for the web. Click cells to build a beat, hear it on a recorded acoustic kit, read it on a percussion staff, and share it as a URL short enough to paste anywhere. Frontend only. The whole groove lives in the link.
 
 ![Groove v0.1](./groove-v0.1.png)
 
@@ -34,7 +34,7 @@ It also sparked my curiosity about the stack behind music software on the web: h
 
 **Multi-measure grooves.** A row of tabs `[ 1 ] [ 2 ] [ + ]` above the grid lets you add measures (up to 8) and switch which one you're editing. The staff is also clickable: tap any measure on the score and the grid jumps to it. When you press play, the grid switches to a vertical stack of every measure and auto-scrolls to keep the playing bar centered on screen — when you pause, it collapses back to single-measure view, parked on whichever bar was last playing so you can fix what you just heard.
 
-**Synthesized audio via Tone.js.** No samples to download. Kick is a tight membrane synth, snare mixes filtered noise with a tonal body, hi-hats are shaped from white noise through carefully tuned filters, toms are pitched membranes, ride is filtered noise plus a tonal partial. Swing, loop, metronome, and count-in are all supported. When count-in is on it plays before every loop iteration, not just the first, so practicing against the chart feels like a real warm-up. A large on-screen counter shows the count-in beats.
+**Acoustic drums.** The editor and embeds play [Big Rusty Drums](public/sounds/big-rusty/README.md) by Karoryfer Samples (CC0 1.0). Normal hits, accents and ghost notes use separate recordings. A flam pairs a soft stroke with the main hit, and closing the hi-hat by hand or foot stops the open sound. Play loads only the WAVs your groove uses and reuses them for later plays. Tone.js schedules swing, loops and the metronome. The optional count-in runs before each pass with a large on-screen beat counter.
 
 **Short, shareable URLs.** State is packed into a compact binary format and base64url-encoded into the URL fragment. An empty groove is 11 characters. A typical 16-step rock beat fits in under 50. No server is involved at any point.
 

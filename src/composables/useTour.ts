@@ -109,7 +109,7 @@ function steps(): DriveStep[] {
       popover: {
         title: 'Hear it and practise it',
         description:
-          'Play the groove through a synthesized kit, no samples to download; the Spacebar toggles it too. Loop the bar, add swing, click in a metronome and a count-in, set a timer that auto-stops the session, or add a silent Pause between loops to review. Tempo, Loop and Metro stay visible. More reveals Follow, Swing and the training options; Less folds them away.',
+          'Hear a recorded acoustic kit. Press Space to play or stop. Loop the bar, add swing, click in a metronome and a count-in, set a timer that auto-stops the session, or add a silent Pause between loops to review. Tempo, Loop and Metro stay visible. More reveals Follow, Swing and the training options.',
         side: 'top',
         align: 'center',
       },

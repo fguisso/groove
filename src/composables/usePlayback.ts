@@ -2,190 +2,10 @@ import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as Tone from 'tone'
 import { isEightFour, stepsPerMeasure, type Groove } from '@/lib/model'
 import { expandTimeline, type PlaySlot } from '@/lib/playback-order'
-import { FLAM_VELOCITY, flamLead, VOICES, effectiveSynthKey } from '@/lib/voices'
+import { flamLead } from '@/lib/voices'
+import { DrumKit, drumTrack, type DrumHit } from '@/lib/drum-kit'
 import { audibleTimeAt } from '@/lib/midi-clock'
 import type { PracticeSlot } from '@/lib/midi-practice'
-
-type SynthKey = 'kk' | 'sn' | 'hh' | 'hho' | 'hhp' | 't1' | 't2' | 't3' | 'ride' | 'crash' | 'click'
-type Trigger = (time: number, velocity?: number) => void
-
-/**
- * Synthesized drum voices. All sounds generated from WebAudio primitives - no sample loading.
- *
- * Design notes:
- *   kick:  MembraneSynth with tight pitch sweep → C2, 3 octaves (~260Hz → 65Hz thud)
- *   snare: white noise through bandpass (~2kHz, body) + short low tone (~200Hz, punch)
- *   hh closed: white noise → highpass 7kHz, ~35ms envelope (crisp tick)
- *   hh open:   white noise → highpass 5.5kHz, ~400ms envelope (sustained)
- *   hh pedal:  white noise → bandpass 4.5kHz, ~50ms envelope (muted chick)
- *   tom1 / t3: MembraneSynth tuned for high tom and floor tom
- *   ride:      filtered noise + tonal partial around 5kHz
- *   crash:     bright attack burst over a long noise wash (~1.6s), no bell partial
- *   click:     square wave, C6 on downbeat / G5 on other beats
- */
-function makeSynth(kind: SynthKey): Trigger {
-  if (kind === 'kk') {
-    const synth = new Tone.MembraneSynth({
-      pitchDecay: 0.04,
-      octaves: 3,
-      oscillator: { type: 'sine' },
-      envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.6 },
-    }).toDestination()
-    synth.volume.value = -6
-    return (time, v = 1) => synth.triggerAttackRelease('C2', '8n', time, v)
-  }
-
-  if (kind === 'sn') {
-    const noise = new Tone.NoiseSynth({
-      noise: { type: 'white' },
-      envelope: { attack: 0.001, decay: 0.18, sustain: 0, release: 0.08 },
-    })
-    const noiseBp = new Tone.Filter({ type: 'bandpass', frequency: 2200, Q: 0.9 })
-    noise.chain(noiseBp, Tone.getDestination())
-    noise.volume.value = -9
-    const body = new Tone.MembraneSynth({
-      pitchDecay: 0.02,
-      octaves: 2,
-      envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 },
-    }).toDestination()
-    body.volume.value = -16
-    return (time, v = 1) => {
-      noise.triggerAttackRelease('16n', time, v)
-      body.triggerAttackRelease('A2', '16n', time, v * 0.7)
-    }
-  }
-
-  if (kind === 'hh') {
-    const noise = new Tone.NoiseSynth({
-      noise: { type: 'white' },
-      envelope: { attack: 0.001, decay: 0.04, sustain: 0, release: 0.02 },
-    })
-    const hp = new Tone.Filter({ type: 'highpass', frequency: 7000, Q: 0.7 })
-    noise.chain(hp, Tone.getDestination())
-    noise.volume.value = -17
-    return (time, v = 1) => noise.triggerAttackRelease('32n', time, v)
-  }
-
-  if (kind === 'hho') {
-    const noise = new Tone.NoiseSynth({
-      noise: { type: 'white' },
-      envelope: { attack: 0.001, decay: 0.3, sustain: 0.01, release: 0.25 },
-    })
-    const hp = new Tone.Filter({ type: 'highpass', frequency: 5500, Q: 0.7 })
-    noise.chain(hp, Tone.getDestination())
-    noise.volume.value = -14
-    return (time, v = 1) => noise.triggerAttackRelease('8n', time, v)
-  }
-
-  if (kind === 'hhp') {
-    const noise = new Tone.NoiseSynth({
-      noise: { type: 'white' },
-      envelope: { attack: 0.001, decay: 0.06, sustain: 0, release: 0.03 },
-    })
-    const bp = new Tone.Filter({ type: 'bandpass', frequency: 4500, Q: 1.6 })
-    noise.chain(bp, Tone.getDestination())
-    noise.volume.value = -20
-    return (time, v = 1) => noise.triggerAttackRelease('32n', time, v)
-  }
-
-  if (kind === 't1') {
-    const synth = new Tone.MembraneSynth({
-      pitchDecay: 0.03,
-      octaves: 2.5,
-      oscillator: { type: 'sine' },
-      envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.4 },
-    }).toDestination()
-    synth.volume.value = -8
-    return (time, v = 1) => synth.triggerAttackRelease('A3', '8n', time, v)
-  }
-
-  if (kind === 't2') {
-    const synth = new Tone.MembraneSynth({
-      pitchDecay: 0.035,
-      octaves: 2.7,
-      oscillator: { type: 'sine' },
-      envelope: { attack: 0.001, decay: 0.35, sustain: 0, release: 0.45 },
-    }).toDestination()
-    synth.volume.value = -8
-    return (time, v = 1) => synth.triggerAttackRelease('F3', '8n', time, v)
-  }
-
-  if (kind === 't3') {
-    const synth = new Tone.MembraneSynth({
-      pitchDecay: 0.04,
-      octaves: 3,
-      oscillator: { type: 'sine' },
-      envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.5 },
-    }).toDestination()
-    synth.volume.value = -7
-    return (time, v = 1) => synth.triggerAttackRelease('E2', '8n', time, v)
-  }
-
-  if (kind === 'ride') {
-    const noise = new Tone.NoiseSynth({
-      noise: { type: 'white' },
-      envelope: { attack: 0.001, decay: 0.6, sustain: 0.02, release: 0.6 },
-    })
-    const hp = new Tone.Filter({ type: 'highpass', frequency: 4500, Q: 0.6 })
-    noise.chain(hp, Tone.getDestination())
-    noise.volume.value = -16
-    const bell = new Tone.Synth({
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.4 },
-    }).toDestination()
-    bell.volume.value = -22
-    return (time, v = 1) => {
-      noise.triggerAttackRelease('4n', time, v)
-      bell.triggerAttackRelease('E5', '8n', time, v * 0.5)
-    }
-  }
-
-  if (kind === 'crash') {
-    const wash = new Tone.NoiseSynth({
-      noise: { type: 'white' },
-      envelope: { attack: 0.002, decay: 1.6, sustain: 0.04, release: 1.2 },
-    })
-    const hp = new Tone.Filter({ type: 'highpass', frequency: 3200, Q: 0.4 })
-    wash.chain(hp, Tone.getDestination())
-    wash.volume.value = -18
-    const attack = new Tone.NoiseSynth({
-      noise: { type: 'white' },
-      envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.08 },
-    })
-    const attackHp = new Tone.Filter({ type: 'highpass', frequency: 8000, Q: 0.5 })
-    attack.chain(attackHp, Tone.getDestination())
-    attack.volume.value = -20
-    return (time, v = 1) => {
-      wash.triggerAttackRelease('2n', time, v)
-      attack.triggerAttackRelease('16n', time, v)
-    }
-  }
-
-  // click (metronome)
-  const synth = new Tone.Synth({
-    oscillator: { type: 'square' },
-    envelope: { attack: 0.001, decay: 0.03, sustain: 0, release: 0.02 },
-  }).toDestination()
-  synth.volume.value = -16
-  return (time, v = 1) => {
-    const note = v >= 0.9 ? 'C6' : 'G5'
-    synth.triggerAttackRelease(note, '32n', time, Math.min(v, 0.85))
-  }
-}
-
-const ALL_SYNTH_KEYS: SynthKey[] = [
-  'kk',
-  'sn',
-  'hh',
-  'hho',
-  'hhp',
-  't1',
-  't2',
-  't3',
-  'ride',
-  'crash',
-  'click',
-]
 
 export interface PlayOptions {
   // Silent gap inserted between loop iterations (in seconds). The countdown
@@ -212,7 +32,11 @@ export function usePlayback() {
   // user is told "there is no sound" instead of watching a silent playhead.
   const audioBlocked = ref(false)
   const part = shallowRef<Tone.Part | null>(null)
-  const players = shallowRef<Record<SynthKey, Trigger> | null>(null)
+  const isLoading = ref(false)
+  const kitError = ref('')
+  let pending: AbortController | null = null
+  let kit: DrumKit | null = null
+  let metronome: Tone.Synth | null = null
   let onEnded: ((atSec: number) => void) | null = null
 
   let onScheduledStep: ((slot: PracticeSlot) => void) | null = null
@@ -239,12 +63,16 @@ export function usePlayback() {
     onEnded = fn
   }
 
-  function ensurePlayers() {
-    if (players.value) return players.value
-    const map = {} as Record<SynthKey, Trigger>
-    for (const k of ALL_SYNTH_KEYS) map[k] = makeSynth(k)
-    players.value = map
-    return map
+  function click(time: number, velocity: number) {
+    if (!metronome) {
+      metronome = new Tone.Synth({
+        oscillator: { type: 'square' },
+        envelope: { attack: 0.001, decay: 0.03, sustain: 0, release: 0.02 },
+      }).toDestination()
+      metronome.volume.value = -16
+    }
+    const note = velocity >= 0.9 ? 'C6' : 'G5'
+    metronome.triggerAttackRelease(note, '32n', time, Math.min(velocity, 0.85))
   }
 
   function applySwing(g: Groove) {
@@ -313,7 +141,7 @@ export function usePlayback() {
     }
   }
 
-  // Swap in a brand new context, dropping the synths that belonged to the old
+  // Swap in a brand new context, dropping the nodes that belonged to the old
   // one. Must run synchronously inside a gesture: constructing an AudioContext
   // outside one gives you a context that starts suspended and stays there.
   function swapContext() {
@@ -324,7 +152,10 @@ export function usePlayback() {
       // Belonged to the dead context; nothing to salvage.
     }
     part.value = null
-    players.value = null
+    kit?.dispose()
+    kit = null
+    metronome?.dispose()
+    metronome = null
     try {
       const fresh = new Tone.Context({ latencyHint: 'interactive' })
       Tone.setContext(fresh)
@@ -397,24 +228,50 @@ export function usePlayback() {
   let generation = 0
 
   async function play(g: Groove, opts: PlayOptions = {}) {
-    // FIRST, and before any await: the gesture's activation dies the moment we
-    // yield, and iOS will not unlock audio afterwards.
     const run = ++generation
-    unlockAudioSync()
-
-    await Tone.start()
-    if (!(await resumeAudio())) {
-      // The context is beyond reviving. We have already spent the gesture, so
-      // this swap is a long shot, but a fresh context at least leaves the app
-      // in a state the next Play press can unlock.
-      swapContext()
+    pending?.abort()
+    kitError.value = ''
+    audioBlocked.value = false
+    isLoading.value = true
+    const request = new AbortController()
+    pending = request
+    let track: DrumHit[][] = []
+    try {
+      // iOS needs the unlock in the original gesture, before any await.
+      unlockAudioSync()
       await Tone.start()
-      await resumeAudio()
+      if (!(await resumeAudio()) && run === generation) {
+        swapContext()
+        await Tone.start()
+        await resumeAudio()
+      }
+      if (run !== generation) return false
+      const ctx = rawContext()
+      if (!ctx || !audioRunning()) {
+        audioBlocked.value = true
+        return false
+      }
+      if (!opts.onCaptureStart) {
+        track = drumTrack(g)
+        kit ??= new DrumKit(ctx)
+        await kit.prepare(track, request.signal)
+      }
+    } catch {
+      if (run === generation) {
+        request.abort()
+        if (!audioRunning()) audioBlocked.value = true
+        else kitError.value = 'Could not load the drum sounds. Press Play to try again.'
+      }
+      return false
+    } finally {
+      if (run === generation) {
+        pending = null
+        isLoading.value = false
+      }
     }
-    if (run !== generation) return
-    audioBlocked.value = !audioRunning()
-    const p = ensurePlayers()
+    if (run !== generation) return false
     stopInternal()
+    kit?.stop()
     loopCount.value = 0
     lastIndexDrawn = -1
     Tone.getTransport().bpm.value = g.tempo
@@ -476,12 +333,12 @@ export function usePlayback() {
     const newPart = new Tone.Part((time, ev: Ev) => {
       if (run !== generation) return
       if (ev.kind === 'click') {
-        if (g.metronome) p.click(time, 0.55)
+        if (g.metronome) click(time, 0.55)
         return
       }
 
       if (ev.kind === 'count') {
-        p.click(time, ev.beat === 1 ? 1 : 0.6)
+        click(time, ev.beat === 1 ? 1 : 0.6)
         Tone.getDraw().schedule(() => {
           if (run !== generation) return
           countInBeat.value = ev.beat
@@ -506,7 +363,8 @@ export function usePlayback() {
       if (ev.kind === 'end') {
         Tone.getDraw().schedule(() => {
           if (run !== generation) return
-          stop()
+          // A final cymbal can ring beyond the last written step.
+          finishPlayback()
           onEnded?.(time)
         }, time)
         return
@@ -521,20 +379,10 @@ export function usePlayback() {
         const lead = flamLead(duration)
         const notes: PracticeSlot['notes'] = []
         const graceNotes: PracticeSlot['notes'] = []
-        for (const voice of VOICES) {
-          const state = g.voices[voice.id]?.[step] ?? 0
-          const def = voice.states[state]
-          if (!state || def?.midi == null) continue
-          const synthKey = effectiveSynthKey(voice.id, state)
-          const trigger = synthKey && p[synthKey as SynthKey]
-          if (!trigger) continue
-          const note = { voiceId: voice.id, midi: def.midi }
-          if (def.brush === 'flam') {
-            trigger(time - lead, FLAM_VELOCITY)
-            graceNotes.push(note)
-          }
-          trigger(time, def.velocity ?? 1)
-          notes.push(note)
+        for (const hit of track[step]) {
+          kit!.play(hit, hit.grace ? time - lead : time)
+          if (hit.grace) graceNotes.push(hit.note)
+          else notes.push(hit.note)
         }
         const slot = { step, pass: ev.slot.pass, cycle, stepSec: duration }
         if (graceNotes.length) onScheduledStep?.({ ...slot, atSec: time - lead, notes: graceNotes })
@@ -543,7 +391,7 @@ export function usePlayback() {
 
       if (g.metronome && step % stepsPerBeat === 0) {
         const isDownbeat = step % measureSteps === 0
-        p.click(time, isDownbeat ? 1 : 0.55)
+        click(time, isDownbeat ? 1 : 0.55)
       }
 
       Tone.getDraw().schedule(() => {
@@ -570,6 +418,7 @@ export function usePlayback() {
     Tone.getTransport().position = 0
     Tone.getTransport().start()
     isPlaying.value = true
+    return true
   }
 
   function stopInternal() {
@@ -581,7 +430,7 @@ export function usePlayback() {
     Tone.getTransport().stop()
   }
 
-  function stop() {
+  function finishPlayback() {
     generation++
     stopInternal()
     isPlaying.value = false
@@ -590,6 +439,21 @@ export function usePlayback() {
     countInBeat.value = 0
     practiceTimerVal.value = 0
   }
+
+  function stop() {
+    pending?.abort()
+    pending = null
+    isLoading.value = false
+    kit?.stop()
+    metronome?.dispose()
+    metronome = null
+    finishPlayback()
+  }
+
+  onBeforeUnmount(() => {
+    stop()
+    kit?.dispose()
+  })
 
   function updateRuntime(g: Groove) {
     if (!isPlaying.value) return
@@ -606,6 +470,8 @@ export function usePlayback() {
 
   return {
     isPlaying,
+    isLoading,
+    kitError,
     currentStep,
     currentPass,
     countInBeat,

@@ -75,4 +75,4 @@ Newest entry on top, dated.
 
 - Backend calls, server-side rendering, analytics, telemetry.
 - Persistent storage outside the URL hash (localStorage may be used for transient UX state like calibration; never as a substitute for the URL).
-- Sample-based audio. All sounds are synthesized.
+- Third-party audio requests at playback time. The [acoustic kit](specs/acoustic-kit.md) ships with the site.

@@ -4,6 +4,16 @@ Running journal. Newest entry on top. Append a dated entry whenever a meaningful
 
 ---
 
+## 2026-12-30 - Acoustic drum kit
+
+The editor and embed now play 24 Big Rusty Drums recordings from Karoryfer Samples. Eight WAVs came from Groove House and sixteen from the same CC0 pack. See the [source list and license](../public/sounds/big-rusty/README.md) and [playback design](specs/acoustic-kit.md).
+
+Play decodes just the strokes in the score. Accents and ghost notes use distinct takes, flams use two scheduled hits and closing the hi-hat damps its open sound. A soft peak limit leaves headroom for the existing click. MIDI Catch works without drum files.
+
+Local production playback checks covered Chromium, Firefox and macOS WebKit. Chromium checks included cancellation, a missing file and retry, count-in, swing, repeats and a dense 256-hit level test. Physical iOS playback and MIDI hardware remain untested.
+
+---
+
 ## 2026-12-19 - Groove v0.3.0
 
 Updated the package and lockfile to 0.3.0. The toolbar now reads the major and minor version from the package so the v0.3 label stays in sync with future updates.

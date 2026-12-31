@@ -7,7 +7,7 @@ import type { usePlayback } from './usePlayback'
 
 type CapturePlayer = Pick<
   ReturnType<typeof usePlayback>,
-  'currentStep' | 'isPlaying' | 'audioBlocked' | 'audibleTime' | 'play' | 'stop'
+  'currentStep' | 'isPlaying' | 'audibleTime' | 'play' | 'stop'
 >
 
 export function useMidiCatch(playback: CapturePlayer) {
@@ -36,8 +36,10 @@ export function useMidiCatch(playback: CapturePlayer) {
     const { division, timeSig, tempo } = current.groove
     const click = emptyGroove({ division, timeSig, tempo, metronome: true })
     try {
-      await playback.play(click, { onCaptureStart: (atSec) => (current.startSec = atSec) })
-      if (current === take.value && playback.audioBlocked.value) throw new Error('Audio blocked')
+      const started = await playback.play(click, {
+        onCaptureStart: (atSec) => (current.startSec = atSec),
+      })
+      if (!started && current === take.value) throw new Error('Audio blocked')
     } catch {
       if (current !== take.value) return
       finish(false)

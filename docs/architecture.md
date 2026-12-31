@@ -4,11 +4,12 @@ Snapshot of the current state. Update this when modules move, the data flow shif
 
 ## Module map
 
-### `src/lib/` — pure logic, no Vue or Tone
+### `src/lib/` (no Vue or Tone)
 
 - `score-layout.ts`: shared wrapped/follow score geometry and center-relative track translation. Follow notation stays at native scale as song length grows.
 
-- `voices.ts` — voice registry. Single source of truth for what drums exist, their cell width, MIDI mapping per state, VexFlow render hints, synth dispatch keys, an optional `group: 'tom' | 'cymbal'` for the editor's bulk-collapse toggles, and an optional `brush` naming which state-bar brush paints that state (`stateForBrush` / `voicesForBrush` invert it; a snare has no "open", so the brush is a no-op there rather than an error). Includes `voiceForMidiNote()` for MIDI input mapping (registry states + `INPUT_ONLY_MIDI` for kit-side notes like snare rim).
+- `drum-kit.ts` maps written steps to WAV names and MIDI practice notes. Its Web Audio player loads the required [Big Rusty recordings](../public/sounds/big-rusty/README.md) from the site, caches decoded buffers per context, schedules independent strokes and chokes open hats. A shared waveshaper softens loud peaks without adding lookahead.
+- `voices.ts` defines each drum's cell width, MIDI mapping, notation, sample name and editor group. Its brush helpers map musical intent to supported states. For example, the open brush applies only to the hi-hat. `voiceForMidiNote()` also handles input aliases such as a snare rim hit.
 - `model.ts` — `Groove` shape; `Voices` type guarantees `hh`/`sn`/`kk` are present; toms and ride are optional. Also owns `repeats`, one count per measure (1..`MAX_REPEAT`), normalized by `resizeArrays` the same way the cell arrays are. Uses `voices.ts` for cycle helpers.
 - `codec.ts` packs the URL using the registry's positional eight-voice bitmap. Version 4 stores two bits per cell except for the three-bit hi-hat. Version 5 widens snare and toms to three bits and is emitted only for flams. Both versions use flag bit 7 for optional four-bit repeat counts after sticking. The v3 reader still maps legacy `t4` to `t3` and `cy` to `ride`.
 - `midi-catch.ts` quantizes pad hits against the first audible click of a fixed-tempo loop. Its temporary notes track the last pass and strength per voice and step.
@@ -25,7 +26,7 @@ Snapshot of the current state. Update this when modules move, the data flow shif
 
 - `useMidiCatch.ts` runs a single measure with a click, applies the calibrated MIDI timestamp offset, and writes a kept take as a single stroke. The preview stays outside the groove and URL until then.
 
-- `usePlayback.ts`: owns Tone synths, transport, count-in, programmed swing and expanded repeats. The optional `setOnScheduledStep` hook supplies exact scheduled audio times, notes, pass and cycle to the practice evaluator. `audibleTime(eventMs)` maps performance timestamps to audio output time. Natural completion supplies its exact scheduled end time; embed playback has no MIDI listener.
+- `usePlayback.ts` unlocks audio on the user gesture, waits for the kit, then schedules repeats, swing and metronome clicks with Tone.js. MIDI Catch skips kit loading. Stop cancels pending loads and fades sounding notes. Natural completion lets the last hits decay. The `setOnScheduledStep` hook supplies exact attack times, notes, pass and cycle to the practice evaluator. `audibleTime(eventMs)` maps performance timestamps to audio output time.
 - `useUrlSync.ts` — keeps the `Groove` store in sync with the hash payload. Editor writes back; embed does not.
 - `useWakeLock.ts` — Screen Wake Lock wrapper. Keeps the phone awake while a groove plays; re-acquires on `visibilitychange` (the browser auto-releases when the page is hidden). Both views drive it via `watch(isPlaying)`. No-ops where the API is unsupported.
 
